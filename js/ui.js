@@ -7,6 +7,8 @@
     TYCOON_PRESETS,
     GROUP_COLORS,
     BOARD_TILES,
+    SKILLS,
+    FORKS,
     getTileGridPos,
     Audio,
     Online,
@@ -295,6 +297,9 @@
           <input type="text" maxlength="12" value="${seat.name}" data-name="${idx}" placeholder="自定义大佬名字" />
           <input type="color" value="${seat.color}" data-color="${idx}" title="代表色" />
         </div>
+        <select class="seat-skill-select" data-skill="${idx}" title="选择个人技能">
+          ${Object.values(SKILLS).map((sk) => `<option value="${sk.id}" ${sk.id === (seat.skillId || "leverage") ? "selected" : ""}>${sk.icon} ${sk.name}（${sk.type === "active" ? "主动" : "被动"}）</option>`).join("")}
+        </select>
         <div class="seat-quote">“${seat.quote || "高歌猛进，拿地称王！"}”</div>
       `;
       container.appendChild(card);
@@ -303,6 +308,9 @@
     // 绑定输入事件
     container.querySelectorAll("[data-name]").forEach((el) => {
       el.oninput = (e) => { localSeats[e.target.dataset.name].name = e.target.value; };
+    });
+    container.querySelectorAll("[data-skill]").forEach((el) => {
+      el.onchange = (e) => { localSeats[e.target.dataset.skill].skillId = e.target.value; };
     });
     container.querySelectorAll("[data-avatar]").forEach((el) => {
       el.onchange = (e) => { localSeats[e.target.dataset.avatar].avatar = e.target.value; };
@@ -357,6 +365,10 @@
   // ==================== 联机大厅逻辑 ====================
   function initOnlineControls() {
     $("online-avatar").innerHTML = AVATARS.map((a) => `<option value="${a}">${a}</option>`).join("");
+    const skEl = $("online-skill");
+    if (skEl) {
+      skEl.innerHTML = Object.values(SKILLS).map((sk) => `<option value="${sk.id}">${sk.icon} ${sk.name}（${sk.type === "active" ? "主动" : "被动"}）</option>`).join("");
+    }
   }
 
   function updateOnlineLobbyUI() {
@@ -523,8 +535,10 @@
     BOARD_TILES.forEach((tile) => {
       const pos = getTileGridPos(tile.id);
       const el = document.createElement("div");
-      const isCorner = tile.id % 10 === 0;
-      el.className = "tile" + (isCorner ? " corner" : "");
+      const isCorner = tile.id < 40 && tile.id % 10 === 0;
+      const isBranch = !!tile.branch;
+      const isFork = !!tile.fork;
+      el.className = "tile" + (isCorner ? " corner" : "") + (isBranch ? " branch-tile" : "") + (isFork ? " fork-tile" : "");
       el.dataset.tileId = tile.id;
       el.style.gridRow = pos.row;
       el.style.gridColumn = pos.col;
@@ -533,6 +547,7 @@
         el.innerHTML = `
           <div class="tile-color-bar" style="background:${GROUP_COLORS[tile.group]}" data-houses="${tile.id}"></div>
           <div class="tile-name">${tile.name}</div>
+          <div class="tile-status-row" data-status="${tile.id}">${isFork ? '<span class="tile-badge fork">⇄分叉</span>' : ''}</div>
           <div class="tile-price">¥${tile.price}</div>
           <div class="owner-strip" data-owner="${tile.id}"></div>
           <div class="token-layer" data-tokens="${tile.id}"></div>
@@ -541,6 +556,7 @@
         el.innerHTML = `
           <div class="tile-icon">${tile.icon}</div>
           <div class="tile-name">${tile.name}</div>
+          <div class="tile-status-row" data-status="${tile.id}"></div>
           <div class="tile-price">¥${tile.price}</div>
           <div class="owner-strip" data-owner="${tile.id}"></div>
           <div class="token-layer" data-tokens="${tile.id}"></div>
@@ -581,28 +597,25 @@
     if (!move || move.id === lastAnimatedMoveId) return;
     lastAnimatedMoveId = move.id;
 
-    const totalSteps = Math.abs(move.steps || 0);
-    if (totalSteps === 0) return;
+    const path = Array.isArray(move.path) && move.path.length > 1 ? move.path : null;
+    if (!path) return;
 
-    const dir = move.steps >= 0 ? 1 : -1;
-    let currentStep = 0;
-    let visualPos = move.fromPos;
-
+    let stepIdx = 0;
     clearInterval(hopTimer);
     isAnimatingMove = true;
     hoppingPlayerId = move.playerId;
-    hopVisualPos[move.playerId] = visualPos;
-    renderTokensOnly(state);
+    hopVisualPos[move.playerId] = path[0];
+    renderTokensOnly(state, path[0]);
 
-    const stepDelay = totalSteps > 16 ? 110 : 175;
+    const stepDelay = path.length > 14 ? 110 : 175;
     hopTimer = setInterval(() => {
-      currentStep += 1;
-      visualPos = (visualPos + dir + 40) % 40;
-      hopVisualPos[move.playerId] = visualPos;
+      stepIdx += 1;
+      const curTile = path[stepIdx];
+      hopVisualPos[move.playerId] = curTile;
       Audio.step();
-      renderTokensOnly(state, visualPos);
+      renderTokensOnly(state, curTile);
 
-      if (currentStep >= totalSteps) {
+      if (stepIdx >= path.length - 1) {
         clearInterval(hopTimer);
         hopTimer = null;
         setTimeout(() => {
@@ -704,6 +717,22 @@
         if (houseBar) {
           houseBar.textContent = ts.houses === 5 ? "🏨" : "🏠".repeat(ts.houses || 0);
         }
+        const statusEl = tileEl.querySelector(`[data-status="${tile.id}"]`);
+        if (statusEl) {
+          const badges = [];
+          if (tile.fork) badges.push('<span class="tile-badge fork">⇄分叉</span>');
+          if (ts.mortgaged) {
+            badges.push('<span class="tile-badge mort">抵押</span>');
+          } else if (ts.ownerId) {
+            const owner = Engine.getPlayer(ts.ownerId);
+            if (tile.type === "property" && Engine.hasMonopoly(ts.ownerId, tile.group)) {
+              badges.push('<span class="tile-badge mono">垄断</span>');
+            } else if (owner) {
+              badges.push(`<span class="tile-badge owner" style="background:${owner.color}">${owner.avatar}</span>`);
+            }
+          }
+          statusEl.innerHTML = badges.join("");
+        }
       }
 
       // tokens由 renderTokensOnly 统一渲染
@@ -733,6 +762,26 @@
       const debtor = Engine.getPlayer(debt.playerId);
       $("debt-banner-text").textContent = `欠款 ¥${debt.amount.toLocaleString()}（${debt.reason}），当前现金 ¥${debtor.cash.toLocaleString()}。请先「建楼/抵押」筹款或申请破产。`;
       $("btn-pay-debt").disabled = debtor.cash < debt.amount;
+    }
+
+    // 个人技能栏渲染
+    const skillBox = $("active-skill-box");
+    if (skillBox && cur && SKILLS[cur.skillId]) {
+      const sk = SKILLS[cur.skillId];
+      skillBox.classList.remove("hidden");
+      $("active-skill-name").textContent = `${sk.icon} ${sk.name}`;
+      $("active-skill-desc").textContent = sk.desc;
+      const cdEl = $("active-skill-cd");
+      const btnSkill = $("btn-use-skill");
+      if (sk.type === "passive") {
+        cdEl.textContent = "被动常驻";
+        btnSkill.classList.add("hidden");
+      } else {
+        const cd = cur.skillCooldown || 0;
+        cdEl.textContent = cd > 0 ? `冷却 ${cd} 回合` : "已就绪";
+        btnSkill.classList.remove("hidden");
+        btnSkill.disabled = !(canAct && cd <= 0 && (state.phase === "ready" || state.phase === "rolled"));
+      }
     }
 
     // 资本运作按钮可用性
@@ -782,11 +831,123 @@
       return;
     }
 
+    if (state.phase === "fork" && state.pendingFork) {
+      const fork = state.pendingFork;
+      const p = Engine.getPlayer(fork.playerId);
+      const forkInfo = FORKS[fork.forkTileId];
+      const canActFork = Engine.canControlPlayer(p);
+      openFloatingModal({
+        title: "⇄ 分叉路口 · 摇骰子决定方向",
+        kind: "fork",
+        closable: false,
+        bodyHtml: `
+          <div class="subcard">
+            <div>当前到达：<strong>${Engine.getTileById(fork.forkTileId).name}</strong>（剩余 <strong>${fork.remainingSteps}</strong> 步）</div>
+            <div class="muted">• 摇出 <strong>奇数 (1/3/5)</strong>：继续走主干道</div>
+            <div class="muted">• 摇出 <strong>偶数 (2/4/6)</strong>：拐入支路【${forkInfo.branchName}】</div>
+          </div>
+          ${!canActFork ? `<p class="muted">等待 ${p.name} 摇骰子决定方向...</p>` : ""}
+        `,
+        footerButtons: canActFork ? [
+          {
+            text: "🎲 摇骰子决定支路",
+            cls: "btn-gold",
+            onClick: () => {
+              const res = Engine.resolveForkRoll();
+              if (res) {
+                // 结果已写入日志并触发下一步跳跃动画
+                closeFloatingModal();
+              }
+            }
+          }
+        ] : []
+      });
+      return;
+    }
+
+    if (state.phase === "eventPick" && state.pendingEventChoice) {
+      const ev = state.pendingEventChoice;
+      const p = Engine.getPlayer(ev.playerId);
+      const canPick = Engine.canControlPlayer(p);
+      openFloatingModal({
+        title: `${ev.label} · 3选1神秘抽卡`,
+        kind: "eventPick",
+        closable: false,
+        bodyHtml: `
+          <p class="muted">${canPick ? "点击任意一张背面卡牌翻开你的命运事件（可拖动本窗口观察局势）：" : `等待 ${p.name} 从 3 张卡牌中抽取...`}</p>
+          <div class="event-cards-grid">
+            ${[0, 1, 2].map((i) => `
+              <button class="flip-card" data-pick-card="${i}" ${canPick ? "" : "disabled"}>
+                <div class="flip-card-inner">
+                  <div class="flip-card-face flip-card-front">
+                    <div class="q-icon">🎴</div>
+                    <span>未知选项 ${i + 1}</span>
+                  </div>
+                  <div class="flip-card-face flip-card-back" id="flip-back-${i}">
+                    ${escapeHtml(ev.options[i].text)}
+                  </div>
+                </div>
+              </button>
+            `).join("")}
+          </div>
+        `,
+        footerButtons: []
+      });
+      if (canPick) {
+        $("floating-modal-body").querySelectorAll("[data-pick-card]").forEach((btn) => {
+          btn.onclick = () => {
+            const idx = Number(btn.dataset.pickCard);
+            $("floating-modal-body").querySelectorAll("[data-pick-card]").forEach((b) => (b.disabled = true));
+            btn.classList.add("flipped");
+            Audio.card();
+            setTimeout(() => {
+              Engine.pickEventCard(idx);
+            }, 680);
+          };
+        });
+      }
+      return;
+    }
+
+    if (state.phase === "eventTarget" && state.pendingEventChoice) {
+      const ev = state.pendingEventChoice;
+      const p = Engine.getPlayer(ev.playerId);
+      const canTarget = Engine.canControlPlayer(p);
+      const others = state.players.filter((x) => !x.bankrupt && x.id !== p.id);
+      openFloatingModal({
+        title: `🎯 选择针对目标 · ${ev.label}`,
+        kind: "eventTarget",
+        closable: false,
+        bodyHtml: `
+          <div class="event-card-box">${escapeHtml(ev.chosenCard.text)}</div>
+          <p class="muted">${canTarget ? "请选择一名其他大佬作为目标：" : `等待 ${p.name} 选择针对目标...`}</p>
+          <div class="target-btn-list">
+            ${others.map((o) => `
+              <button class="btn btn-sm btn-danger" data-target-id="${o.id}" ${canTarget ? "" : "disabled"}>
+                ${o.avatar} ${escapeHtml(o.name)} (¥${o.cash.toLocaleString()})
+              </button>
+            `).join("")}
+          </div>
+        `,
+        footerButtons: []
+      });
+      if (canTarget) {
+        $("floating-modal-body").querySelectorAll("[data-target-id]").forEach((btn) => {
+          btn.onclick = () => {
+            closeFloatingModal();
+            Engine.resolveEventTarget(btn.dataset.targetId);
+          };
+        });
+      }
+      return;
+    }
+
     if (state.phase === "buyPrompt" && state.pendingPurchaseTileId !== null) {
       const cur = Engine.getCurrentPlayer();
       if (Engine.canControlPlayer(cur)) {
-        const tile = BOARD_TILES[state.pendingPurchaseTileId];
-        const canAfford = cur.cash >= tile.price;
+        const tile = Engine.getTileById(state.pendingPurchaseTileId);
+        const buyPrice = Engine.getBuyPrice(cur, tile);
+        const canAfford = cur.cash >= buyPrice;
         openFloatingModal({
           title: `🏗️ 土拍决策：${tile.name}`,
           kind: "buy",
@@ -804,7 +965,7 @@
               onClick: () => { closeFloatingModal(); Engine.declinePendingProperty(); }
             },
             {
-              text: `💰 拿地（¥${tile.price.toLocaleString()}）`,
+              text: `💰 拿地（¥${buyPrice.toLocaleString()}${buyPrice < tile.price ? "·9折" : ""}）`,
               cls: "btn-gold",
               disabled: !canAfford,
               onClick: () => { closeFloatingModal(); Engine.buyPendingProperty(); }
@@ -862,7 +1023,7 @@
     }
 
     // 如果之前是购买或拍卖浮窗，但阶段已切走，则关闭
-    if (activeFloatKind === "buy" || activeFloatKind === "auction") {
+    if (["buy", "auction", "fork", "eventPick", "eventTarget"].includes(activeFloatKind)) {
       closeFloatingModal();
     }
   }
@@ -965,7 +1126,7 @@
                 ${t.type === "property" ? `<button class="btn btn-sm btn-gold" data-act="build" data-id="${t.id}" ${canBuild ? "" : "disabled"}>+建楼 ¥${t.houseCost}</button>` : ""}
                 ${t.type === "property" ? `<button class="btn btn-sm btn-ghost" data-act="sell" data-id="${t.id}" ${canSell ? "" : "disabled"}>-拆楼 +¥${Math.floor(t.houseCost * 0.5)}</button>` : ""}
                 ${!ts.mortgaged
-                  ? `<button class="btn btn-sm btn-danger" data-act="mort" data-id="${t.id}" ${canMort ? "" : "disabled"}>抵押 +¥${Math.floor(t.price * 0.5)}</button>`
+                  ? `<button class="btn btn-sm btn-danger" data-act="mort" data-id="${t.id}" ${canMort ? "" : "disabled"}>抵押 +¥${Math.floor(t.price * (targetPlayer.skillId === "mortgage_pro" ? 0.65 : 0.5))}</button>`
                   : `<button class="btn btn-sm btn-primary" data-act="unmort" data-id="${t.id}" ${canUnmort ? "" : "disabled"}>赎回 -¥${Math.floor(t.price * 0.55)}</button>`
                 }
               </div>
@@ -1114,6 +1275,42 @@
   };
 
   $("btn-end-turn").onclick = () => Engine.endTurn();
+
+  if ($("btn-use-skill")) {
+    $("btn-use-skill").onclick = () => {
+      const state = Engine.getState();
+      const cur = Engine.getCurrentPlayer();
+      if (!cur || !Engine.canUseActiveSkill(cur)) return;
+      const targetSkills = ["wild_growth", "short_seller", "whitelist_report", "swap_pos"];
+      if (targetSkills.includes(cur.skillId)) {
+        const sk = SKILLS[cur.skillId];
+        const others = state.players.filter((x) => !x.bankrupt && x.id !== cur.id);
+        if (!others.length) return;
+        openFloatingModal({
+          title: `${sk.icon} ${sk.name} · 选择目标`,
+          kind: "deed",
+          closable: true,
+          bodyHtml: `
+            <p class="muted">${sk.desc}</p>
+            <div class="target-btn-list">
+              ${others.map((o) => `<button class="btn btn-sm btn-gold" data-sk-target="${o.id}">${o.avatar} ${escapeHtml(o.name)} (¥${o.cash})</button>`).join("")}
+            </div>
+          `,
+          footerButtons: [{ text: "取消", cls: "btn-ghost", onClick: closeFloatingModal }]
+        });
+        $("floating-modal-body").querySelectorAll("[data-sk-target]").forEach((btn) => {
+          btn.onclick = () => {
+            const res = Engine.useActiveSkill(cur.id, btn.dataset.skTarget);
+            closeFloatingModal();
+            if (!res.ok) alert(res.msg);
+          };
+        });
+      } else {
+        const res = Engine.useActiveSkill(cur.id);
+        if (!res.ok) alert(res.msg);
+      }
+    };
+  }
   $("btn-jail-pay").onclick = () => Engine.payJailFine();
   $("btn-jail-card").onclick = () => Engine.useJailCard();
   $("btn-manage-assets").onclick = openAssetModal;

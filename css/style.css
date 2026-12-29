@@ -638,7 +638,7 @@ input[type="color"] {
 /* 棋盘中央控制台 */
 .board-center {
   grid-column: 2 / 11;
-  grid-row: 2 / 11;
+  grid-row: 3 / 10;
   background: radial-gradient(circle at center, #1b2234 0%, #0d111a 80%);
   border: 1px solid var(--border-gold);
   border-radius: 8px;
@@ -1164,4 +1164,177 @@ input[type="color"] {
   font-size: 0.9rem;
   color: #fff;
   line-height: 1.55;
+}
+
+/* ==================== V4: 支路、地块状态徽章、3选1翻牌与个人技能 ==================== */
+.tile.branch-tile {
+  background: linear-gradient(180deg, #16222c, #111822);
+  border-color: rgba(20, 184, 166, 0.45);
+}
+
+.tile.fork-tile {
+  border-color: rgba(245, 215, 127, 0.72);
+  box-shadow: inset 0 0 8px rgba(245, 215, 127, 0.16);
+}
+
+.tile-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  flex-wrap: wrap;
+  margin-top: 1px;
+  min-height: 11px;
+}
+
+.tile-badge {
+  font-size: 8px;
+  line-height: 1;
+  padding: 1px 3px;
+  border-radius: 3px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.tile-badge.mort {
+  background: rgba(214, 40, 57, 0.85);
+  color: #fff;
+}
+
+.tile-badge.mono {
+  background: rgba(212, 175, 55, 0.88);
+  color: #111;
+}
+
+.tile-badge.fork {
+  background: rgba(20, 184, 166, 0.85);
+  color: #fff;
+}
+
+.tile-badge.owner {
+  color: #fff;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.branch-legend {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: center;
+  font-size: 0.72rem;
+  color: #5eead4;
+}
+
+/* 3选1 神秘事件翻牌动画 */
+.event-cards-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  perspective: 900px;
+  margin: 4px 0;
+}
+
+.flip-card {
+  height: 118px;
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+.flip-card-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+  transform-style: preserve-3d;
+}
+
+.flip-card.flipped .flip-card-inner {
+  transform: rotateY(180deg);
+}
+
+.flip-card-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  text-align: center;
+}
+
+.flip-card-front {
+  background: linear-gradient(145deg, #242b3d, #121723);
+  border: 1.5px solid var(--gold);
+  color: var(--gold-bright);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.45);
+}
+
+.flip-card-front:hover {
+  border-color: #fff3c4;
+  transform: translateY(-2px);
+}
+
+.flip-card-front .q-icon {
+  font-size: 1.8rem;
+  margin-bottom: 4px;
+}
+
+.flip-card-front span {
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.flip-card-back {
+  background: linear-gradient(145deg, #2d2515, #18130a);
+  border: 1.5px solid var(--gold-bright);
+  color: #fff;
+  transform: rotateY(180deg);
+  font-size: 0.72rem;
+  line-height: 1.3;
+  overflow-y: auto;
+}
+
+.target-btn-list {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.skill-box {
+  background: rgba(212, 175, 55, 0.08);
+  border: 1px solid var(--border-gold);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.skill-box-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.84rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+}
+
+.skill-box-desc {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  line-height: 1.35;
+}
+
+.seat-skill-select {
+  width: 100%;
+  font-size: 0.78rem;
+  padding: 5px 8px;
 }

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>许家印模拟器 · 中国地产大亨风云录</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👑</text></svg>" />
-  <link rel="stylesheet" href="css/style.css?v=3" />
+  <link rel="stylesheet" href="css/style.css?v=5" />
   <!-- Firebase Compat SDK (用于在线联机，离线单机不影响运行) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -97,6 +97,10 @@
               <input id="online-color" type="color" value="#e63946" />
             </label>
           </div>
+          <label class="field">
+            个人技能
+            <select id="online-skill"></select>
+          </label>
         </div>
 
         <div class="subcard">
@@ -167,7 +171,15 @@
         <div class="section-title">
           <h3>💼 资本运作</h3>
         </div>
-        <div class="action-grid">
+        <div id="active-skill-box" class="skill-box hidden">
+          <div class="skill-box-head">
+            <span id="active-skill-name">个人技能</span>
+            <span id="active-skill-cd" class="badge">就绪</span>
+          </div>
+          <div id="active-skill-desc" class="skill-box-desc"></div>
+          <button id="btn-use-skill" class="btn btn-primary btn-sm full-width">⚡ 发动技能</button>
+        </div>
+        <div class="action-grid" style="margin-top:8px;">
           <button id="btn-manage-assets" class="btn btn-gold">🏗️ 建楼 / 抵押</button>
           <button id="btn-open-trade" class="btn btn-ghost">🤝 资产并购</button>
           <button id="btn-declare-bankrupt" class="btn btn-danger">💥 申请破产</button>
@@ -285,10 +297,10 @@
   </div>
 
   <!-- 按依赖顺序加载模块化脚本（支持 file:// 本地打开与 GitHub Pages 静态部署） -->
-  <script src="js/config.js?v=3"></script>
-  <script src="js/audio.js?v=3"></script>
-  <script src="js/firebase-sync.js?v=3"></script>
-  <script src="js/engine.js?v=3"></script>
-  <script src="js/ui.js?v=3"></script>
+  <script src="js/config.js?v=5"></script>
+  <script src="js/audio.js?v=5"></script>
+  <script src="js/firebase-sync.js?v=5"></script>
+  <script src="js/engine.js?v=5"></script>
+  <script src="js/ui.js?v=5"></script>
 </body>
 </html>

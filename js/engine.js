@@ -1,10 +1,20 @@
 /* =========================================================
-   js/engine.js - 核心游戏状态机、规则引擎、司法拍卖与 AI 决策
+   js/engine.js - 核心游戏状态机、48格支路图移动、3选1事件抽卡、相互针对与个人技能
    ========================================================= */
 window.XJY = window.XJY || {};
 
 window.XJY.Engine = (function () {
-  const { BOARD_TILES, POLICY_CARDS, MARKET_CARDS, Audio, Online } = window.XJY;
+  const {
+    BOARD_TILES,
+    POLICY_CARDS,
+    MARKET_CARDS,
+    SKILLS,
+    FORKS,
+    getNextTileId,
+    getPrevTileId,
+    Audio,
+    Online
+  } = window.XJY;
 
   let state = null;
   let onChangeCb = null;
@@ -28,12 +38,14 @@ window.XJY.Engine = (function () {
 
   function applyRemoteState(remoteState) {
     if (!remoteState) return;
-    // 确保数组字段在 Firebase 空数组被省略时依然存在
     remoteState.players = remoteState.players || [];
     remoteState.tilesState = remoteState.tilesState || {};
     remoteState.logs = remoteState.logs || [];
     if (remoteState.auction) {
       remoteState.auction.passedIds = remoteState.auction.passedIds || [];
+    }
+    if (remoteState.pendingEventChoice && remoteState.pendingEventChoice.options) {
+      remoteState.pendingEventChoice.options = remoteState.pendingEventChoice.options;
     }
     state = remoteState;
     if (onChangeCb) onChangeCb(state);
@@ -49,8 +61,12 @@ window.XJY.Engine = (function () {
       kind,
       turn: state.turnCount
     });
-    if (state.logs.length > 80) state.logs.length = 80;
+    if (state.logs.length > 90) state.logs.length = 90;
     state.lastTicker = text;
+  }
+
+  function getTileById(id) {
+    return BOARD_TILES.find((t) => t.id === id) || BOARD_TILES[0];
   }
 
   function initGame(seats, startCash = 25000, mode = "local") {
@@ -62,6 +78,8 @@ window.XJY.Engine = (function () {
       avatar: s.avatar || "👑",
       color: s.color || "#d4af37",
       quote: s.quote || "地产帝国，由此启航！",
+      skillId: s.skillId || "leverage",
+      skillCooldown: 0,
       isAI: !!s.isAI,
       cash: Number(startCash) || 25000,
       pos: 0,
@@ -88,18 +106,20 @@ window.XJY.Engine = (function () {
       dice: [1, 6],
       doublesCount: 0,
       hasRolled: false,
-      phase: "ready", // ready | rolled | buyPrompt | auction | debt | finished
+      phase: "ready", // ready | rolled | fork | eventPick | eventTarget | buyPrompt | auction | debt | finished
+      pendingFork: null, // { playerId, forkTileId, remainingSteps, allowExtraRoll, lastDie }
+      pendingEventChoice: null, // { playerId, type, label, options: [card,card,card], revealedIndex, chosenCard }
       pendingPurchaseTileId: null,
-      pendingDebt: null, // { playerId, amount, creditorId, reason }
-      auction: null, // { tileId, currentBid, highestBidderId, turnOrder, bidderIndex, passedIds }
+      pendingDebt: null,
+      auction: null,
       winnerId: null,
       lastMove: null,
       lastEvent: null,
-      lastTicker: "开盘大吉！请首位地产大佬掷骰子拿地。",
+      lastTicker: "开盘大吉！新增 2 条支路（共 48 格）与个人技能，请首位大佬掷骰子！",
       logs: []
     };
 
-    addLog(`🏛️ 《许家印模拟器》正式开盘！共 ${players.length} 位大佬入场，初始资金 ¥${startCash.toLocaleString()}。`, "good");
+    addLog(`🏛️ 《许家印模拟器》V4 正式开盘！共 ${players.length} 位大佬入场，初始资金 ¥${startCash.toLocaleString()}，包含 2 条支路（48格）与个人技能系统。`, "good");
     notify(mode === "online");
     return state;
   }
@@ -148,6 +168,22 @@ window.XJY.Engine = (function () {
     });
   }
 
+  function getBuyPrice(player, tile) {
+    if (!tile || !tile.price) return 0;
+    if (player && player.skillId === "prime_location") {
+      return Math.floor(tile.price * 0.9);
+    }
+    return tile.price;
+  }
+
+  function getBuildCost(player, tile) {
+    if (!tile || !tile.houseCost) return 0;
+    if (player && player.skillId === "five_star") {
+      return Math.floor(tile.houseCost * 0.85);
+    }
+    return tile.houseCost;
+  }
+
   function getNetWorth(playerId) {
     const p = getPlayer(playerId);
     if (!p || p.bankrupt) return 0;
@@ -162,77 +198,170 @@ window.XJY.Engine = (function () {
     return total;
   }
 
-  function getMaxLiquidationCash(playerId) {
-    const p = getPlayer(playerId);
-    if (!p) return 0;
-    let cash = p.cash;
-    getOwnedTiles(playerId).forEach((t) => {
-      const ts = state.tilesState[t.id];
-      if (ts.houses > 0 && t.houseCost) {
-        cash += ts.houses * Math.floor(t.houseCost * 0.5);
-      }
-      if (!ts.mortgaged) {
-        cash += Math.floor(t.price * 0.5);
-      }
-    });
-    return cash;
-  }
-
   function calcRent(tile, diceSum) {
     const ts = state.tilesState[tile.id];
     if (!ts || !ts.ownerId || ts.mortgaged) return 0;
     const ownerId = ts.ownerId;
+    const owner = getPlayer(ownerId);
+    let rent = 0;
 
     if (tile.type === "infra") {
       const count = getGroupTiles("infra").filter(
         (t) => state.tilesState[t.id]?.ownerId === ownerId && !state.tilesState[t.id]?.mortgaged
       ).length;
-      return [0, 250, 500, 1000, 2000][count] || 250;
-    }
-
-    if (tile.type === "finance") {
+      rent = [0, 250, 500, 1000, 2000][count] || 250;
+    } else if (tile.type === "finance") {
       const count = getGroupTiles("finance").filter(
         (t) => state.tilesState[t.id]?.ownerId === ownerId && !state.tilesState[t.id]?.mortgaged
       ).length;
-      return diceSum * (count >= 2 ? 100 : 40);
+      rent = diceSum * (count >= 2 ? 100 : 40);
+    } else if (tile.type === "property") {
+      if (ts.houses > 0) {
+        rent = tile.rents[ts.houses];
+      } else {
+        const base = tile.rents[0];
+        rent = hasMonopoly(ownerId, tile.group) ? base * 2 : base;
+      }
     }
 
-    if (tile.type === "property") {
-      if (ts.houses > 0) {
-        return tile.rents[ts.houses];
-      }
-      const base = tile.rents[0];
-      return hasMonopoly(ownerId, tile.group) ? base * 2 : base;
+    // 潘石屹被动技能：核心收租公 +20%
+    if (owner && owner.skillId === "soho_rent" && rent > 0) {
+      rent = Math.round(rent * 1.2);
     }
-    return 0;
+    return rent;
+  }
+
+  // ==================== 个人主动技能 ====================
+  function canUseActiveSkill(player) {
+    if (!player || player.bankrupt) return false;
+    const sk = SKILLS[player.skillId];
+    if (!sk || sk.type !== "active") return false;
+    return (player.skillCooldown || 0) <= 0;
+  }
+
+  function useActiveSkill(playerId, targetId = null) {
+    const p = getPlayer(playerId);
+    if (!p || !canUseActiveSkill(p)) return { ok: false, msg: "技能冷却中或为被动技能" };
+    const sk = SKILLS[p.skillId];
+
+    if (p.skillId === "leverage") {
+      p.cash += 1500;
+      p.skillCooldown = sk.cooldown;
+      Audio.cash();
+      addLog(`🔥 ${p.name} 发动技能【${sk.name}】，申请高杠杆过桥资金 +¥1,500！`, "good");
+      notify();
+      return { ok: true, msg: "已获得 ¥1,500 过桥资金！" };
+    }
+    if (p.skillId === "small_target") {
+      p.cash += 1800;
+      p.skillCooldown = sk.cooldown;
+      Audio.cash();
+      addLog(`🎯 ${p.name} 发动技能【${sk.name}】，副业套现 +¥1,800！`, "good");
+      notify();
+      return { ok: true, msg: "已获得 ¥1,800 现金！" };
+    }
+    if (p.skillId === "white_knight") {
+      p.jailCards += 1;
+      p.skillCooldown = sk.cooldown;
+      Audio.buy();
+      addLog(`🛡️ ${p.name} 发动技能【${sk.name}】，获得 1 张「白衣骑士担保函」！`, "good");
+      notify();
+      return { ok: true, msg: "已获得 1 张白衣骑士担保函！" };
+    }
+    if (p.skillId === "wild_growth") {
+      const target = getPlayer(targetId);
+      if (!target || target.bankrupt || target.id === p.id) {
+        return { ok: false, msg: "请选择一名有效的目标玩家" };
+      }
+      const pay = Math.min(target.cash, 600);
+      target.cash -= pay;
+      p.cash += pay;
+      p.skillCooldown = sk.cooldown;
+      Audio.cash();
+      addLog(`⚡ ${p.name} 发动技能【${sk.name}】，向 ${target.name} 收取咨询费 ¥${pay}！`, "warn");
+      notify();
+      return { ok: true, msg: `已向 ${target.name} 收取 ¥${pay} 咨询费！` };
+    }
+    if (p.skillId === "dollar_bond") {
+      const fromPool = Math.min(state.freeParkingPool || 0, 1200);
+      state.freeParkingPool = Math.max(0, (state.freeParkingPool || 0) - fromPool);
+      const gain = Math.max(1000, fromPool);
+      p.cash += gain;
+      p.skillCooldown = sk.cooldown;
+      Audio.cash();
+      addLog(`💵 ${p.name} 发动技能【${sk.name}】，获得应急展期资金 ¥${gain.toLocaleString()}！`, "good");
+      notify();
+      return { ok: true, msg: `已获得 ¥${gain.toLocaleString()} 应急资金！` };
+    }
+    if (p.skillId === "short_seller") {
+      const target = getPlayer(targetId);
+      if (!target || target.bankrupt || target.id === p.id) {
+        return { ok: false, msg: "请选择一名有效的目标玩家" };
+      }
+      p.skillCooldown = sk.cooldown;
+      addLog(`📉 ${p.name} 发动技能【${sk.name}】，做空报告重创 ${target.name}，迫使其补缴 ¥1,000！`, "warn");
+      chargePlayer(target, 1000, null, `${p.name} 的做空狙击罚款`, true);
+      notify();
+      return { ok: true, msg: `已向 ${target.name} 发起做空狙击！` };
+    }
+    if (p.skillId === "whitelist_report") {
+      const target = getPlayer(targetId);
+      if (!target || target.bankrupt || target.id === p.id) {
+        return { ok: false, msg: "请选择一名有效的目标玩家" };
+      }
+      p.skillCooldown = sk.cooldown;
+      sendToJail(target, `${p.name} 发动【实名举报】`);
+      notify();
+      return { ok: true, msg: `已将 ${target.name} 送入限制高消费！` };
+    }
+    if (p.skillId === "swap_pos") {
+      const target = getPlayer(targetId);
+      if (!target || target.bankrupt || target.id === p.id) {
+        return { ok: false, msg: "请选择一名有效的目标玩家" };
+      }
+      const tmp = p.pos;
+      p.pos = target.pos;
+      target.pos = tmp;
+      p.skillCooldown = sk.cooldown;
+      Audio.card();
+      addLog(`🔄 ${p.name} 发动技能【${sk.name}】，与 ${target.name} 互换了棋盘位置！`, "warn");
+      notify();
+      return { ok: true, msg: `已与 ${target.name} 互换位置！` };
+    }
+    return { ok: false, msg: "未知技能" };
   }
 
   // ==================== 债务与破产 ====================
-  function chargePlayer(player, amount, creditorId, reason) {
-    if (amount <= 0) return true;
-    if (player.cash >= amount) {
-      player.cash -= amount;
+  function chargePlayer(player, amount, creditorId, reason, isFine = false) {
+    let finalAmount = amount;
+    // 王石被动技能：合规守望者（税费/罚款减半）
+    if (isFine && !creditorId && player.skillId === "mountain_man") {
+      finalAmount = Math.floor(amount * 0.5);
+      addLog(`⚖️ ${player.name} 的【合规守望者】生效，${reason}减免 50% 至 ¥${finalAmount.toLocaleString()}！`, "good");
+    }
+    if (finalAmount <= 0) return true;
+    if (player.cash >= finalAmount) {
+      player.cash -= finalAmount;
       if (creditorId) {
         const cred = getPlayer(creditorId);
-        if (cred && !cred.bankrupt) cred.cash += amount;
+        if (cred && !cred.bankrupt) cred.cash += finalAmount;
       } else {
-        state.freeParkingPool += amount;
+        state.freeParkingPool += finalAmount;
       }
       Audio.cash();
-      addLog(`💸 ${player.name} 支付了 ¥${amount.toLocaleString()}（${reason}）。`, "warn");
+      addLog(`💸 ${player.name} 支付了 ¥${finalAmount.toLocaleString()}（${reason}）。`, "warn");
       return true;
     }
 
-    // 现金不足 -> 进入债务危机筹款模式
     Audio.warn();
     state.pendingDebt = {
       playerId: player.id,
-      amount,
+      amount: finalAmount,
       creditorId: creditorId || null,
       reason
     };
     state.phase = "debt";
-    addLog(`🚨 ${player.name} 资金链告急！需支付 ¥${amount.toLocaleString()}（${reason}），当前现金仅 ¥${player.cash.toLocaleString()}。`, "warn");
+    addLog(`🚨 ${player.name} 资金链告急！需支付 ¥${finalAmount.toLocaleString()}（${reason}），当前现金仅 ¥${player.cash.toLocaleString()}。`, "warn");
     return false;
   }
 
@@ -266,7 +395,6 @@ window.XJY.Engine = (function () {
       : null;
     const creditor = creditorId ? getPlayer(creditorId) : null;
 
-    // 资产清算
     getOwnedTiles(playerId).forEach((t) => {
       const ts = state.tilesState[t.id];
       if (creditor && !creditor.bankrupt) {
@@ -281,9 +409,9 @@ window.XJY.Engine = (function () {
     if (creditor && !creditor.bankrupt) {
       creditor.cash += Math.max(0, p.cash);
       creditor.jailCards += p.jailCards;
-      addLog(`💥 ${p.name} 资不抵债宣告破产清盘！全部剩余资产被 ${creditor.name} 接管！`, "warn");
+      addLog(`💥 ${p.name} 宣告破产清盘！全部剩余资产被 ${creditor.name} 接管！`, "warn");
     } else {
-      addLog(`💥 ${p.name} 资不抵债宣告破产清盘！名下地块全部由银行收回。`, "warn");
+      addLog(`💥 ${p.name} 宣告破产清盘！名下地块全部由银行收回。`, "warn");
     }
 
     p.cash = 0;
@@ -295,7 +423,6 @@ window.XJY.Engine = (function () {
       state.pendingDebt = null;
     }
 
-    // 检查是否只剩最后一位赢家
     const alive = state.players.filter((x) => !x.bankrupt);
     if (alive.length === 1) {
       state.winnerId = alive[0].id;
@@ -314,7 +441,7 @@ window.XJY.Engine = (function () {
     notify();
   }
 
-  // ==================== 掷骰子与移动 ====================
+  // ==================== 掷骰子与图路径（含分叉路口摇骰子） ====================
   function rollDice() {
     if (!state || state.phase !== "ready") return;
     const p = getCurrentPlayer();
@@ -327,25 +454,24 @@ window.XJY.Engine = (function () {
     state.dice = [d1, d2];
     Audio.dice();
 
-    // 限制高消费（监狱）处理
     if (p.inJail) {
       if (isDouble) {
         p.inJail = false;
         p.jailTurns = 0;
-        addLog(`🎲 ${p.name} 掷出对子 [${d1}+${d2}]，成功解除【限制高消费】！`, "good");
-        movePlayer(p, sum, false);
+        addLog(`🎲 ${p.name} 掷出对子 [${d1}+${d2}]，解除【限制高消费】！`, "good");
+        stepPlayerAlongPath(p, sum, false, null);
       } else {
         p.jailTurns += 1;
         if (p.jailTurns >= 3) {
           p.inJail = false;
           p.jailTurns = 0;
-          addLog(`⛓️ ${p.name} 已限高满 3 回合，强制缴纳 ¥500 执行款解除限高。`, "warn");
-          const ok = chargePlayer(p, 500, null, "限高执行款");
-          if (ok) movePlayer(p, sum, false);
+          addLog(`⛓️ ${p.name} 限高满 3 回合，强制缴纳 ¥500 执行款解除。`, "warn");
+          const ok = chargePlayer(p, 500, null, "限高执行款", true);
+          if (ok) stepPlayerAlongPath(p, sum, false, null);
         } else {
           state.hasRolled = true;
           state.phase = "rolled";
-          addLog(`⛓️ ${p.name} 掷出 [${d1}+${d2}] 未出对子，继续留在限制高消费（${p.jailTurns}/3）。`);
+          addLog(`⛓️ ${p.name} 未出对子，继续留在限制高消费（${p.jailTurns}/3）。`);
         }
       }
       notify();
@@ -367,8 +493,118 @@ window.XJY.Engine = (function () {
       addLog(`🎲 ${p.name} 掷出 [${d1}+${d2}=${sum}]。`);
     }
 
-    movePlayer(p, sum, isDouble);
+    stepPlayerAlongPath(p, sum, isDouble, null);
     notify();
+  }
+
+  function stepPlayerAlongPath(p, steps, allowExtraRoll, firstForkChoice) {
+    const path = [p.pos];
+    let cur = p.pos;
+    let remaining = steps;
+    let passedGo = false;
+    let choiceForCur = firstForkChoice;
+
+    while (remaining > 0) {
+      // 如果当前处于分叉路口，且尚未决定方向，则停在这里等玩家摇骰子决定支路！
+      if (FORKS[cur] && !choiceForCur) {
+        p.pos = cur;
+        if (passedGo) {
+          p.cash += 2000;
+          Audio.cash();
+          addLog(`🏦 ${p.name} 经过【银行放贷】，获得银行授信 ¥2,000！`, "good");
+        }
+        state.lastMove = path.length > 1 ? {
+          id: Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          playerId: p.id,
+          path,
+          ts: Date.now()
+        } : null;
+        state.pendingFork = {
+          playerId: p.id,
+          forkTileId: cur,
+          remainingSteps: remaining,
+          allowExtraRoll,
+          lastDie: null
+        };
+        state.phase = "fork";
+        addLog(`⇄ ${p.name} 到达分叉路口【${getTileById(cur).name}】，剩余 ${remaining} 步！请摇骰子决定走主路还是【${FORKS[cur].branchName}】。`);
+        return;
+      }
+
+      const next = getNextTileId(cur, choiceForCur || "main");
+      choiceForCur = null;
+      if (cur === 39 && next === 0) passedGo = true;
+      cur = next;
+      path.push(cur);
+      remaining -= 1;
+    }
+
+    p.pos = cur;
+    if (passedGo) {
+      const goBonus = p.skillId === "bailout_master" ? 2800 : 2000;
+      p.cash += goBonus;
+      Audio.cash();
+      addLog(`🏦 ${p.name} 经过【银行放贷】，获得银行授信 ¥${goBonus.toLocaleString()}${p.skillId === "bailout_master" ? "（大而不倒+¥800）" : ""}！`, "good");
+    }
+
+    state.lastMove = {
+      id: Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      playerId: p.id,
+      path,
+      ts: Date.now()
+    };
+    state.hasRolled = !allowExtraRoll;
+    state.phase = allowExtraRoll ? "ready" : "rolled";
+
+    resolveLanding(p, getTileById(cur), state.dice[0] + state.dice[1]);
+  }
+
+  function resolveForkRoll() {
+    if (!state || state.phase !== "fork" || !state.pendingFork) return null;
+    const fork = state.pendingFork;
+    const p = getPlayer(fork.playerId);
+    const die = Math.floor(Math.random() * 6) + 1;
+    const isBranch = die % 2 === 0;
+    const choice = isBranch ? "branch" : "main";
+    const forkInfo = FORKS[fork.forkTileId];
+
+    Audio.dice();
+    addLog(`🎲 分叉判定：${p.name} 摇出 ${die} 点（${isBranch ? "偶数 → 进入支路【" + forkInfo.branchName + "】" : "奇数 → 继续走主路"}），继续前进 ${fork.remainingSteps} 步！`, "good");
+
+    state.pendingFork = null;
+    stepPlayerAlongPath(p, fork.remainingSteps, fork.allowExtraRoll, choice);
+    notify();
+    return { die, isBranch };
+  }
+
+  function moveDirectToTarget(p, targetTileId, allowExtraRoll) {
+    const path = [p.pos];
+    let cur = p.pos;
+    let passedGo = false;
+    let guard = 0;
+    while (cur !== targetTileId && guard < 45) {
+      const next = getNextTileId(cur, "main");
+      if (cur === 39 && next === 0) passedGo = true;
+      cur = next;
+      path.push(cur);
+      guard += 1;
+    }
+    p.pos = targetTileId;
+    if (passedGo) {
+      const goBonus = p.skillId === "bailout_master" ? 2800 : 2000;
+      p.cash += goBonus;
+      Audio.cash();
+      addLog(`🏦 ${p.name} 经过【银行放贷】，获得银行授信 ¥${goBonus.toLocaleString()}${p.skillId === "bailout_master" ? "（大而不倒+¥800）" : ""}！`, "good");
+    }
+    state.lastMove = {
+      id: Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      playerId: p.id,
+      path,
+      ts: Date.now()
+    };
+    state.hasRolled = !allowExtraRoll;
+    state.phase = allowExtraRoll ? "ready" : "rolled";
+    resolveLanding(p, getTileById(targetTileId), state.dice[0] + state.dice[1]);
   }
 
   function sendToJail(p, reason) {
@@ -380,50 +616,21 @@ window.XJY.Engine = (function () {
     addLog(`🚨 ${p.name} 因「${reason}」被列入【限制高消费】！`, "warn");
   }
 
-  function movePlayer(p, steps, allowExtraRoll) {
-    const oldPos = p.pos;
-    let newPos = (oldPos + steps) % 40;
-    if (newPos < 0) newPos += 40;
-
-    if (steps > 0 && oldPos + steps >= 40) {
-      p.cash += 2000;
-      Audio.cash();
-      addLog(`🏦 ${p.name} 经过【银行放贷】，获得银行授信 ¥2,000！`, "good");
-    }
-
-    p.pos = newPos;
-    state.lastMove = {
-      id: Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-      playerId: p.id,
-      fromPos: oldPos,
-      toPos: newPos,
-      steps: steps,
-      ts: Date.now()
-    };
-    state.hasRolled = !allowExtraRoll;
-    state.phase = allowExtraRoll ? "ready" : "rolled";
-
-    resolveLanding(p, BOARD_TILES[newPos], state.dice[0] + state.dice[1]);
-  }
-
   function resolveLanding(p, tile, diceSum) {
     if (tile.type === "go") {
       addLog(`🏦 ${p.name} 停留在【银行放贷】。`);
       return;
     }
-
     if (tile.type === "jail") {
-      addLog(`👀 ${p.name} 路过【限制高消费】法院门口探视同行。`);
+      addLog(`👀 ${p.name} 路过【限制高消费】探视同行。`);
       return;
     }
-
     if (tile.type === "gotojail") {
       sendToJail(p, "资金链断裂");
       state.hasRolled = true;
       state.phase = "rolled";
       return;
     }
-
     if (tile.type === "parking") {
       const pool = state.freeParkingPool;
       if (pool > 0) {
@@ -432,67 +639,147 @@ window.XJY.Engine = (function () {
         Audio.buy();
         addLog(`💰 ${p.name} 抽调【预售监管资金池】，一次性领走 ¥${pool.toLocaleString()}！`, "good");
       } else {
-        addLog(`💰 ${p.name} 来到【预售监管资金池】，目前池内暂无资金。`);
+        addLog(`💰 ${p.name} 来到【预售监管资金池】，池内暂无资金。`);
       }
       return;
     }
-
     if (tile.type === "tax") {
-      chargePlayer(p, tile.amount, null, tile.name);
+      chargePlayer(p, tile.amount, null, tile.name, true);
       return;
     }
-
     if (tile.type === "policy" || tile.type === "market") {
-      drawEventCard(p, tile.type);
+      startEventCardPick(p, tile.type);
       return;
     }
 
-    // 可购买地块（property / infra / finance）
     const ts = state.tilesState[tile.id];
     if (!ts.ownerId) {
       state.pendingPurchaseTileId = tile.id;
       state.phase = "buyPrompt";
-      addLog(`🏗️ ${p.name} 到达无主地块【${tile.name}】（挂牌价 ¥${tile.price.toLocaleString()}）。`);
+      const price = getBuyPrice(p, tile);
+      addLog(`🏗️ ${p.name} 到达无主地块【${tile.name}】（成交价 ¥${price.toLocaleString()}）。`);
       return;
     }
-
     if (ts.ownerId === p.id) {
       addLog(`🏠 ${p.name} 视察了自家项目【${tile.name}】。`);
       return;
     }
-
     if (ts.mortgaged) {
-      addLog(`🔒 【${tile.name}】目前处于抵押融资状态，免收租金。`);
+      addLog(`🔒 【${tile.name}】当前已抵押变暗，免收租金。`);
       return;
     }
 
     const owner = getPlayer(ts.ownerId);
-    const rent = calcRent(tile, diceSum);
-    chargePlayer(p, rent, owner.id, `向 ${owner.name} 支付【${tile.name}】租金`);
+    let rent = calcRent(tile, diceSum);
+    if (p.skillId === "rent_shield" && rent > 0) {
+      rent = Math.round(rent * 0.8);
+      addLog(`🧥 ${p.name} 的【金蝉脱壳】生效，租金减免至 8 折（¥${rent.toLocaleString()}）！`, "good");
+    }
+    chargePlayer(p, rent, owner.id, `向 ${owner.name} 支付【${tile.name}】租金`, false);
   }
 
-  function drawEventCard(p, type) {
-    const deck = type === "policy" ? POLICY_CARDS : MARKET_CARDS;
-    const card = deck[Math.floor(Math.random() * deck.length)];
+  // ==================== 3选1 神秘事件抽卡 & 相互针对 ====================
+  function startEventCardPick(p, type) {
+    const deck = type === "policy" ? [...POLICY_CARDS] : [...MARKET_CARDS];
+    // 洗牌取 3 张
+    for (let i = deck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+    const options = deck.slice(0, 3);
     const label = type === "policy" ? "📜 政策风向" : "📈 市场风云";
     Audio.card();
-    addLog(`${label}：${p.name} 抽到 —— 「${card.text}」`);
+    state.pendingEventChoice = {
+      id: Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      playerId: p.id,
+      type,
+      label,
+      options,
+      revealedIndex: null,
+      chosenCard: null
+    };
+    state.phase = "eventPick";
+    addLog(`${label}：${p.name} 触发 3 选 1 神秘抽卡！`);
+  }
+
+  function pickEventCard(index) {
+    if (!state || state.phase !== "eventPick" || !state.pendingEventChoice) return;
+    const ev = state.pendingEventChoice;
+    const card = ev.options[index];
+    const p = getPlayer(ev.playerId);
+    if (!card || !p) return;
+
+    ev.revealedIndex = index;
+    ev.chosenCard = card;
+    Audio.card();
+    addLog(`${ev.label}：${p.name} 翻开了 —— 「${card.text}」`);
+
+    // 是否属于相互针对的卡牌，且有其他存活玩家？
+    const others = state.players.filter((x) => !x.bankrupt && x.id !== p.id);
+    const isTargetAction = ["target_tax", "target_jail", "target_steal", "target_swap"].includes(card.action);
+    if (isTargetAction && others.length > 0) {
+      state.phase = "eventTarget";
+      notify();
+      return;
+    }
+
+    // 立即结算非针对事件
+    applyEventEffect(p, card, ev.label);
     state.lastEvent = {
       id: Date.now() + "_" + Math.random().toString(36).slice(2, 6),
-      title: `${label} · ${p.name}`,
+      title: `${ev.label} · ${p.name}`,
       text: card.text,
-      playerId: p.id,
-      type: type,
       ts: Date.now()
     };
+    state.pendingEventChoice = null;
+    if (state.phase === "eventPick") {
+      state.phase = state.hasRolled ? "rolled" : "ready";
+    }
+    notify();
+  }
 
+  function resolveEventTarget(targetId) {
+    if (!state || state.phase !== "eventTarget" || !state.pendingEventChoice) return;
+    const ev = state.pendingEventChoice;
+    const p = getPlayer(ev.playerId);
+    const target = getPlayer(targetId);
+    const card = ev.chosenCard;
+    if (!p || !target || !card) return;
+
+    if (card.action === "target_tax") {
+      chargePlayer(target, card.amount, null, `${p.name} 触发的${ev.label}`);
+      addLog(`🎯 ${p.name} 针对了 ${target.name}，使其补缴 ¥${card.amount}！`, "warn");
+    } else if (card.action === "target_jail") {
+      sendToJail(target, `${p.name} 实名举报`);
+    } else if (card.action === "target_steal") {
+      const pay = Math.min(target.cash, card.amount);
+      target.cash -= pay;
+      p.cash += pay;
+      Audio.cash();
+      addLog(`🎯 ${p.name} 成功从 ${target.name} 抽取 ¥${pay}！`, "good");
+    } else if (card.action === "target_swap") {
+      const tmp = p.pos;
+      p.pos = target.pos;
+      target.pos = tmp;
+      Audio.card();
+      addLog(`🔄 ${p.name} 与 ${target.name} 互换了棋盘位置！`, "warn");
+    }
+
+    state.pendingEventChoice = null;
+    if (state.phase === "eventTarget") {
+      state.phase = state.hasRolled ? "rolled" : "ready";
+    }
+    notify();
+  }
+
+  function applyEventEffect(p, card, label) {
     switch (card.action) {
       case "cash":
         p.cash += card.amount;
         Audio.cash();
         break;
       case "tax":
-        chargePlayer(p, card.amount, null, label);
+        chargePlayer(p, card.amount, null, label, true);
         break;
       case "jailcard":
         p.jailCards += 1;
@@ -502,24 +789,25 @@ window.XJY.Engine = (function () {
         state.hasRolled = true;
         state.phase = "rolled";
         break;
-      case "move": {
-        const steps = (card.target - p.pos + 40) % 40;
-        movePlayer(p, steps, !state.hasRolled);
+      case "move":
+        moveDirectToTarget(p, card.target, !state.hasRolled);
         break;
-      }
       case "back": {
-        const fromPos = p.pos;
-        const newPos = (p.pos - card.steps + 40) % 40;
-        p.pos = newPos;
+        const path = [p.pos];
+        let cur = p.pos;
+        for (let i = 0; i < card.steps; i++) {
+          cur = getPrevTileId(cur);
+          path.push(cur);
+        }
+        p.pos = cur;
         state.lastMove = {
           id: Date.now() + "_" + Math.random().toString(36).slice(2, 6),
           playerId: p.id,
-          fromPos,
-          toPos: newPos,
-          steps: -card.steps,
+          path,
           ts: Date.now()
         };
-        resolveLanding(p, BOARD_TILES[newPos], state.dice[0] + state.dice[1]);
+        state.phase = state.hasRolled ? "rolled" : "ready";
+        resolveLanding(p, getTileById(cur), state.dice[0] + state.dice[1]);
         break;
       }
       case "repair": {
@@ -529,7 +817,7 @@ window.XJY.Engine = (function () {
           if (h === 5) total += card.hotel;
           else if (h > 0) total += h * card.house;
         });
-        if (total > 0) chargePlayer(p, total, null, "楼盘整改/保交楼费用");
+        if (total > 0) chargePlayer(p, total, null, "楼盘整改/保交楼费用", true);
         break;
       }
       case "payall": {
@@ -540,7 +828,7 @@ window.XJY.Engine = (function () {
           others.forEach((o) => (o.cash += card.amount));
           addLog(`🧧 ${p.name} 向每位同行发放了 ¥${card.amount}。`);
         } else {
-          chargePlayer(p, total, null, "同行公关红包");
+          chargePlayer(p, total, null, "同行公关红包", false);
         }
         break;
       }
@@ -561,22 +849,24 @@ window.XJY.Engine = (function () {
   function buyPendingProperty() {
     if (!state || state.phase !== "buyPrompt") return;
     const p = getCurrentPlayer();
-    const tile = BOARD_TILES[state.pendingPurchaseTileId];
-    if (!tile || p.cash < tile.price) return;
+    const tile = getTileById(state.pendingPurchaseTileId);
+    const price = getBuyPrice(p, tile);
+    if (!tile || p.cash < price) return;
 
-    p.cash -= tile.price;
+    p.cash -= price;
     state.tilesState[tile.id].ownerId = p.id;
     state.pendingPurchaseTileId = null;
     state.phase = state.hasRolled ? "rolled" : "ready";
     Audio.buy();
-    addLog(`🎉 ${p.name} 豪掷 ¥${tile.price.toLocaleString()} 成功拿下【${tile.name}】！`, "good");
+    const tag = p.skillId === "prime_location" ? "（9折抄底）" : "";
+    addLog(`🎉 ${p.name} 豪掷 ¥${price.toLocaleString()}${tag} 成功拿下【${tile.name}】！`, "good");
     notify();
   }
 
   function declinePendingProperty() {
     if (!state || state.phase !== "buyPrompt") return;
     const tileId = state.pendingPurchaseTileId;
-    const tile = BOARD_TILES[tileId];
+    const tile = getTileById(tileId);
     state.pendingPurchaseTileId = null;
 
     const aliveIds = state.players.filter((x) => !x.bankrupt).map((x) => x.id);
@@ -603,30 +893,23 @@ window.XJY.Engine = (function () {
     const auc = state.auction;
     const active = auc.turnOrder.filter((id) => !auc.passedIds.includes(id));
 
-    // 只剩一人且已出价，或全部弃拍
     if (active.length === 0) {
-      const tile = BOARD_TILES[auc.tileId];
+      const tile = getTileById(auc.tileId);
       addLog(`🔨 【${tile.name}】无人出价，司法拍卖流标。`);
       state.auction = null;
       state.phase = state.hasRolled ? "rolled" : "ready";
       return;
     }
-
     if (active.length === 1 && auc.highestBidderId === active[0]) {
       finalizeAuction();
       return;
     }
-
-    // 寻找下一个未弃拍的人
     for (let step = 1; step <= auc.turnOrder.length; step++) {
       const nextIdx = (auc.bidderIndex + step) % auc.turnOrder.length;
       const nextId = auc.turnOrder[nextIdx];
       if (!auc.passedIds.includes(nextId)) {
         auc.bidderIndex = nextIdx;
-        // 如果转了一圈又回到最高出价者
-        if (nextId === auc.highestBidderId) {
-          finalizeAuction();
-        }
+        if (nextId === auc.highestBidderId) finalizeAuction();
         return;
       }
     }
@@ -634,13 +917,16 @@ window.XJY.Engine = (function () {
 
   function finalizeAuction() {
     const auc = state.auction;
-    const tile = BOARD_TILES[auc.tileId];
+    const tile = getTileById(auc.tileId);
     const winner = getPlayer(auc.highestBidderId);
-    if (winner && winner.cash >= auc.currentBid) {
-      winner.cash -= auc.currentBid;
-      state.tilesState[tile.id].ownerId = winner.id;
-      Audio.buy();
-      addLog(`🔨 成交！${winner.name} 以 ¥${auc.currentBid.toLocaleString()} 司法竞拍拿下【${tile.name}】！`, "good");
+    if (winner) {
+      const finalBid = winner.skillId === "auction_shark" ? Math.floor(auc.currentBid * 0.85) : auc.currentBid;
+      if (winner.cash >= finalBid) {
+        winner.cash -= finalBid;
+        state.tilesState[tile.id].ownerId = winner.id;
+        Audio.buy();
+        addLog(`🔨 成交！${winner.name} 以 ¥${finalBid.toLocaleString()}${winner.skillId === "auction_shark" ? "（法拍狙击85折）" : ""} 司法竞拍拿下【${tile.name}】！`, "good");
+      }
     }
     state.auction = null;
     state.phase = state.hasRolled ? "rolled" : "ready";
@@ -649,10 +935,8 @@ window.XJY.Engine = (function () {
   function placeAuctionBid(increment) {
     if (!state || state.phase !== "auction" || !state.auction) return;
     const auc = state.auction;
-    const bidderId = auc.turnOrder[auc.bidderIndex];
-    const bidder = getPlayer(bidderId);
+    const bidder = getPlayer(auc.turnOrder[auc.bidderIndex]);
     const nextBid = auc.highestBidderId ? auc.currentBid + increment : Math.max(auc.currentBid, increment);
-
     if (!bidder || bidder.cash < nextBid) return;
     auc.currentBid = nextBid;
     auc.highestBidderId = bidder.id;
@@ -667,9 +951,7 @@ window.XJY.Engine = (function () {
     const auc = state.auction;
     const bidderId = auc.turnOrder[auc.bidderIndex];
     const bidder = getPlayer(bidderId);
-    if (!auc.passedIds.includes(bidderId)) {
-      auc.passedIds.push(bidderId);
-    }
+    if (!auc.passedIds.includes(bidderId)) auc.passedIds.push(bidderId);
     addLog(`🔨 ${bidder.name} 放弃竞拍。`);
     advanceAuctionBidder();
     notify();
@@ -677,14 +959,13 @@ window.XJY.Engine = (function () {
 
   // ==================== 建楼 / 拆楼 / 抵押 / 赎回 ====================
   function canBuildHouse(playerId, tileId) {
-    const tile = BOARD_TILES[tileId];
+    const tile = getTileById(tileId);
     const ts = state.tilesState[tileId];
     const p = getPlayer(playerId);
     if (!tile || tile.type !== "property" || !ts || ts.ownerId !== playerId) return false;
     if (ts.mortgaged || ts.houses >= 5) return false;
     if (!hasMonopoly(playerId, tile.group)) return false;
-    if (p.cash < tile.houseCost) return false;
-    // 均衡建楼检查：不能比同色系最低楼层高超过 0（即只能在最低楼层的地块加盖）
+    if (p.cash < getBuildCost(p, tile)) return false;
     const groupTiles = getGroupTiles(tile.group);
     const minH = Math.min(...groupTiles.map((t) => state.tilesState[t.id].houses));
     return ts.houses <= minH;
@@ -692,30 +973,30 @@ window.XJY.Engine = (function () {
 
   function buildHouse(playerId, tileId) {
     if (!canBuildHouse(playerId, tileId)) return false;
-    const tile = BOARD_TILES[tileId];
+    const tile = getTileById(tileId);
     const p = getPlayer(playerId);
-    p.cash -= tile.houseCost;
+    const cost = getBuildCost(p, tile);
+    p.cash -= cost;
     state.tilesState[tileId].houses += 1;
     const lv = state.tilesState[tileId].houses === 5 ? "地标总部 🏨" : `${state.tilesState[tileId].houses} 栋住宅 🏠`;
     Audio.buy();
-    addLog(`🏗️ ${p.name} 在【${tile.name}】加盖至 ${lv}（耗资 ¥${tile.houseCost}）。`, "good");
+    addLog(`🏗️ ${p.name} 在【${tile.name}】加盖至 ${lv}（耗资 ¥${cost}）。`, "good");
     notify();
     return true;
   }
 
   function canSellHouse(playerId, tileId) {
-    const tile = BOARD_TILES[tileId];
+    const tile = getTileById(tileId);
     const ts = state.tilesState[tileId];
     if (!tile || tile.type !== "property" || !ts || ts.ownerId !== playerId) return false;
     if (ts.houses <= 0) return false;
-    const groupTiles = getGroupTiles(tile.group);
-    const maxH = Math.max(...groupTiles.map((t) => state.tilesState[t.id].houses));
+    const maxH = Math.max(...getGroupTiles(tile.group).map((t) => state.tilesState[t.id].houses));
     return ts.houses >= maxH;
   }
 
   function sellHouse(playerId, tileId) {
     if (!canSellHouse(playerId, tileId)) return false;
-    const tile = BOARD_TILES[tileId];
+    const tile = getTileById(tileId);
     const p = getPlayer(playerId);
     const refund = Math.floor(tile.houseCost * 0.5);
     state.tilesState[tileId].houses -= 1;
@@ -727,31 +1008,30 @@ window.XJY.Engine = (function () {
   }
 
   function canMortgage(playerId, tileId) {
-    const tile = BOARD_TILES[tileId];
+    const tile = getTileById(tileId);
     const ts = state.tilesState[tileId];
     if (!ts || ts.ownerId !== playerId || ts.mortgaged) return false;
     if (tile.type === "property") {
-      const hasAnyHouse = getGroupTiles(tile.group).some((t) => state.tilesState[t.id].houses > 0);
-      if (hasAnyHouse) return false;
+      if (getGroupTiles(tile.group).some((t) => state.tilesState[t.id].houses > 0)) return false;
     }
     return true;
   }
 
   function mortgageTile(playerId, tileId) {
     if (!canMortgage(playerId, tileId)) return false;
-    const tile = BOARD_TILES[tileId];
+    const tile = getTileById(tileId);
     const p = getPlayer(playerId);
-    const loan = Math.floor(tile.price * 0.5);
+    const loan = Math.floor(tile.price * (p.skillId === "mortgage_pro" ? 0.65 : 0.5));
     state.tilesState[tileId].mortgaged = true;
     p.cash += loan;
     Audio.cash();
-    addLog(`🏦 ${p.name} 抵押【${tile.name}】，融资获得 ¥${loan}。`);
+    addLog(`🏦 ${p.name} 抵押【${tile.name}】（地块变暗且免收租金），融资获得 ¥${loan}。`);
     notify();
     return true;
   }
 
   function canUnmortgage(playerId, tileId) {
-    const tile = BOARD_TILES[tileId];
+    const tile = getTileById(tileId);
     const ts = state.tilesState[tileId];
     const p = getPlayer(playerId);
     if (!ts || ts.ownerId !== playerId || !ts.mortgaged) return false;
@@ -760,13 +1040,13 @@ window.XJY.Engine = (function () {
 
   function unmortgageTile(playerId, tileId) {
     if (!canUnmortgage(playerId, tileId)) return false;
-    const tile = BOARD_TILES[tileId];
+    const tile = getTileById(tileId);
     const p = getPlayer(playerId);
     const cost = Math.floor(tile.price * 0.55);
     p.cash -= cost;
     state.tilesState[tileId].mortgaged = false;
     Audio.buy();
-    addLog(`🔓 ${p.name} 支付 ¥${cost} 赎回了【${tile.name}】。`, "good");
+    addLog(`🔓 ${p.name} 支付 ¥${cost} 赎回了【${tile.name}】，恢复正常收租！`, "good");
     notify();
     return true;
   }
@@ -780,7 +1060,7 @@ window.XJY.Engine = (function () {
     p.inJail = false;
     p.jailTurns = 0;
     Audio.cash();
-    addLog(`💳 ${p.name} 缴纳 ¥500 执行款，成功解除【限制高消费】！`, "good");
+    addLog(`💳 ${p.name} 缴纳 ¥500 执行款，解除【限制高消费】！`, "good");
     notify();
     return true;
   }
@@ -792,7 +1072,7 @@ window.XJY.Engine = (function () {
     p.inJail = false;
     p.jailTurns = 0;
     Audio.buy();
-    addLog(`🛡️ ${p.name} 出示「白衣骑士担保函」，当场解除【限制高消费】！`, "good");
+    addLog(`🛡️ ${p.name} 使用「白衣骑士担保函」，解除【限制高消费】！`, "good");
     notify();
     return true;
   }
@@ -805,12 +1085,11 @@ window.XJY.Engine = (function () {
     if (from.cash < offerCash || to.cash < reqCash) return { ok: false, msg: "现金不足" };
     if (from.jailCards < offerCards || to.jailCards < reqCards) return { ok: false, msg: "担保函数量不足" };
 
-    // 如果对方是 AI，自动评估交易价值
     if (to.isAI) {
-      const giveVal = offerCash + offerCards * 500 + offerTiles.reduce((s, id) => s + BOARD_TILES[id].price, 0);
-      const takeVal = reqCash + reqCards * 500 + reqTiles.reduce((s, id) => s + BOARD_TILES[id].price, 0);
+      const giveVal = offerCash + offerCards * 500 + offerTiles.reduce((s, id) => s + getTileById(id).price, 0);
+      const takeVal = reqCash + reqCards * 500 + reqTiles.reduce((s, id) => s + getTileById(id).price, 0);
       if (giveVal < takeVal * 0.95) {
-        addLog(`🤝 ${to.name} 拒绝了 ${from.name} 的并购报价：“报价太低，没诚意！”`);
+        addLog(`🤝 ${to.name} 拒绝了 ${from.name} 的并购报价。`);
         notify();
         return { ok: false, msg: `${to.name} 认为你的报价偏低，拒绝了本次并购！` };
       }
@@ -838,6 +1117,8 @@ window.XJY.Engine = (function () {
       if (!state.players[next].bankrupt) {
         if (next <= state.turnIndex) state.turnCount += 1;
         state.turnIndex = next;
+        const np = state.players[next];
+        if (np.skillCooldown > 0) np.skillCooldown -= 1;
         break;
       }
     }
@@ -857,7 +1138,34 @@ window.XJY.Engine = (function () {
     clearTimeout(aiTimer);
     if (!state || state.phase === "finished" || !canDriveAI()) return;
 
-    // 司法拍卖中的 AI 轮次
+    if (state.phase === "fork" && state.pendingFork) {
+      const fp = getPlayer(state.pendingFork.playerId);
+      if (fp && fp.isAI) {
+        aiTimer = setTimeout(() => resolveForkRoll(), 800);
+      }
+      return;
+    }
+
+    if (state.phase === "eventPick" && state.pendingEventChoice) {
+      const ep = getPlayer(state.pendingEventChoice.playerId);
+      if (ep && ep.isAI) {
+        aiTimer = setTimeout(() => pickEventCard(Math.floor(Math.random() * 3)), 850);
+      }
+      return;
+    }
+
+    if (state.phase === "eventTarget" && state.pendingEventChoice) {
+      const ep = getPlayer(state.pendingEventChoice.playerId);
+      if (ep && ep.isAI) {
+        const others = state.players.filter((x) => !x.bankrupt && x.id !== ep.id);
+        others.sort((a, b) => getNetWorth(b.id) - getNetWorth(a.id));
+        if (others.length) {
+          aiTimer = setTimeout(() => resolveEventTarget(others[0].id), 850);
+        }
+      }
+      return;
+    }
+
     if (state.phase === "auction" && state.auction) {
       const bidder = getPlayer(state.auction.turnOrder[state.auction.bidderIndex]);
       if (bidder && bidder.isAI) {
@@ -866,7 +1174,6 @@ window.XJY.Engine = (function () {
       return;
     }
 
-    // 债务危机中的 AI
     if (state.phase === "debt" && state.pendingDebt) {
       const debtor = getPlayer(state.pendingDebt.playerId);
       if (debtor && debtor.isAI) {
@@ -877,7 +1184,6 @@ window.XJY.Engine = (function () {
 
     const cur = getCurrentPlayer();
     if (!cur || !cur.isAI || cur.bankrupt) return;
-
     aiTimer = setTimeout(() => runAITurnStep(cur), 850);
   }
 
@@ -889,10 +1195,24 @@ window.XJY.Engine = (function () {
         if (p.jailCards > 0) { useJailCard(); return; }
         if (p.cash >= 2500) { payJailFine(); return; }
       }
-      // 尝试顺手建楼
+      // AI 主动使用技能
+      if (canUseActiveSkill(p)) {
+        if (["wild_growth", "short_seller", "whitelist_report", "swap_pos"].includes(p.skillId)) {
+          const others = state.players.filter((x) => !x.bankrupt && x.id !== p.id);
+          if (others.length) {
+            others.sort((a, b) => b.cash - a.cash);
+            useActiveSkill(p.id, others[0].id);
+            return;
+          }
+        } else {
+          useActiveSkill(p.id);
+          return;
+        }
+      }
       const owned = getOwnedTiles(p.id);
       for (const t of owned) {
-        if (canBuildHouse(p.id, t.id) && p.cash - t.houseCost >= 2500) {
+        const cost = getBuildCost(p, t);
+        if (canBuildHouse(p.id, t.id) && p.cash - cost >= 2500) {
           buildHouse(p.id, t.id);
           return;
         }
@@ -902,8 +1222,9 @@ window.XJY.Engine = (function () {
     }
 
     if (state.phase === "buyPrompt") {
-      const tile = BOARD_TILES[state.pendingPurchaseTileId];
-      if (tile && p.cash >= tile.price + 1200) {
+      const tile = getTileById(state.pendingPurchaseTileId);
+      const price = getBuyPrice(p, tile);
+      if (tile && p.cash >= price + 1200) {
         buyPendingProperty();
       } else {
         declinePendingProperty();
@@ -919,7 +1240,7 @@ window.XJY.Engine = (function () {
   function runAIAuctionStep(bidder) {
     const auc = state.auction;
     if (!auc) return;
-    const tile = BOARD_TILES[auc.tileId];
+    const tile = getTileById(auc.tileId);
     const maxWilling = Math.min(bidder.cash - 1000, Math.floor(tile.price * 1.1));
     const nextMin = auc.highestBidderId ? auc.currentBid + 100 : auc.currentBid;
     if (nextMin <= maxWilling && bidder.cash >= nextMin) {
@@ -932,7 +1253,6 @@ window.XJY.Engine = (function () {
   function runAIDebtResolution(p) {
     const debt = state.pendingDebt;
     if (!debt) return;
-    // 先尝试拆楼，再尝试抵押
     while (p.cash < debt.amount) {
       const owned = getOwnedTiles(p.id);
       const sellable = owned.find((t) => canSellHouse(p.id, t.id));
@@ -940,7 +1260,7 @@ window.XJY.Engine = (function () {
         const refund = Math.floor(sellable.houseCost * 0.5);
         state.tilesState[sellable.id].houses -= 1;
         p.cash += refund;
-        addLog(`🏚️ AI ${p.name} 紧急拆售【${sellable.name}】筹款 ¥${refund}。`);
+        addLog(`🏚️ AI ${p.name} 拆售【${sellable.name}】筹款 ¥${refund}。`);
         continue;
       }
       const mortgagable = owned.find((t) => canMortgage(p.id, t.id));
@@ -948,17 +1268,13 @@ window.XJY.Engine = (function () {
         const loan = Math.floor(mortgagable.price * 0.5);
         state.tilesState[mortgagable.id].mortgaged = true;
         p.cash += loan;
-        addLog(`🏦 AI ${p.name} 紧急抵押【${mortgagable.name}】筹款 ¥${loan}。`);
+        addLog(`🏦 AI ${p.name} 抵押【${mortgagable.name}】筹款 ¥${loan}。`);
         continue;
       }
       break;
     }
-
-    if (p.cash >= debt.amount) {
-      payPendingDebt();
-    } else {
-      declareBankruptcy(p.id);
-    }
+    if (p.cash >= debt.amount) payPendingDebt();
+    else declareBankruptcy(p.id);
   }
 
   return {
@@ -966,16 +1282,23 @@ window.XJY.Engine = (function () {
     getState,
     applyRemoteState,
     initGame,
+    getTileById,
     getPlayer,
     getCurrentPlayer,
     canControlPlayer,
     getOwnedTiles,
     getGroupTiles,
     hasMonopoly,
+    getBuyPrice,
+    getBuildCost,
     getNetWorth,
-    getMaxLiquidationCash,
     calcRent,
+    canUseActiveSkill,
+    useActiveSkill,
     rollDice,
+    resolveForkRoll,
+    pickEventCard,
+    resolveEventTarget,
     buyPendingProperty,
     declinePendingProperty,
     placeAuctionBid,
