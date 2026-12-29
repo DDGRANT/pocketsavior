@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>许家印模拟器 · 中国地产大亨风云录</title>
+  <link rel="stylesheet" href="css/style.css" />
+  <!-- Firebase Compat SDK (用于在线联机，离线单机不影响运行) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+</head>
+<body>
+  <!-- 顶部导航栏 -->
+  <header class="topbar">
+    <div class="brand">
+      <span class="brand-badge">👑</span>
+      <div>
+        <h1>许家印模拟器</h1>
+        <p class="subtitle">中国地产大亨风云录 · 2-8人单机 / 联机版</p>
+      </div>
+    </div>
+    <div class="topbar-actions">
+      <button id="btn-rules" class="btn btn-ghost" title="查看玩法说明">📜 规则说明</button>
+      <button id="btn-fb-config" class="btn btn-ghost" title="配置 Firebase 联机节点">🌐 联机节点</button>
+      <button id="btn-sound" class="btn btn-ghost" title="开关音效">🔊 音效开</button>
+      <button id="btn-back-lobby" class="btn btn-danger hidden">🚪 返回大厅</button>
+    </div>
+  </header>
+
+  <!-- ==================== 大厅视图 ==================== -->
+  <main id="lobby-view" class="lobby-container">
+    <section class="hero-banner">
+      <div class="hero-text">
+        <div class="tag-pill">黑金财阀策略版 · 11×11 经典 40 格</div>
+        <h2>拿地、加杠杆、建地标，还是资金链断裂？</h2>
+        <p>支持 2-8 名地产大佬同台竞技。自由自定义名字，涵盖司法拍卖、垄断建楼、资产抵押、白衣骑士并购谈判与预售监管资金池。</p>
+      </div>
+      <div class="mode-tabs">
+        <button id="tab-local" class="tab-btn active">🏢 单机 / 本地热座</button>
+        <button id="tab-online" class="tab-btn">🌐 多人实时联机</button>
+      </div>
+    </section>
+
+    <!-- 单机/本地热座设置面板 -->
+    <section id="panel-local" class="card lobby-panel">
+      <div class="panel-header">
+        <div>
+          <h3>席位配置（支持 2-8 人，可自定义姓名）</h3>
+          <p class="muted">可自由切换人类玩家或 AI 托管，支持点击头像/颜色自定义</p>
+        </div>
+        <div class="local-controls">
+          <label class="inline-field">
+            初始资金
+            <select id="select-start-cash">
+              <option value="15000">¥15,000（紧缩周期）</option>
+              <option value="25000" selected>¥25,000（黄金时代）</option>
+              <option value="40000">¥40,000（杠杆狂飙）</option>
+            </select>
+          </label>
+          <button id="btn-add-seat" class="btn btn-gold">+ 新增席位</button>
+        </div>
+      </div>
+
+      <div id="seat-list" class="seat-grid"></div>
+
+      <div class="panel-footer">
+        <button id="btn-reset-presets" class="btn btn-ghost">↺ 恢复大佬预设</button>
+        <button id="btn-start-local" class="btn btn-primary btn-lg">🚀 开盘拿地（开始游戏）</button>
+      </div>
+    </section>
+
+    <!-- 多人实时联机设置面板 -->
+    <section id="panel-online" class="card lobby-panel hidden">
+      <div class="panel-header">
+        <div>
+          <h3>多人实时联机大厅（Firebase Realtime DB）</h3>
+          <p id="online-status-text" class="muted">正在检测联机节点状态...</p>
+        </div>
+        <button id="btn-open-fb-modal-2" class="btn btn-gold">⚙️ 配置联机节点</button>
+      </div>
+
+      <div id="online-setup-box" class="online-grid">
+        <div class="subcard">
+          <h4>你的身份</h4>
+          <label class="field">
+            大佬昵称
+            <input id="online-nickname" type="text" maxlength="12" value="许家印" placeholder="输入自定义名字" />
+          </label>
+          <div class="field-row">
+            <label class="field">
+              专属图标
+              <select id="online-avatar"></select>
+            </label>
+            <label class="field">
+              代表色
+              <input id="online-color" type="color" value="#e63946" />
+            </label>
+          </div>
+        </div>
+
+        <div class="subcard">
+          <h4>创建房间</h4>
+          <div class="field-row">
+            <label class="field">
+              人数上限
+              <select id="online-max-players">
+                <option value="4">4 人局</option>
+                <option value="6">6 人局</option>
+                <option value="8" selected>8 人大乱斗</option>
+              </select>
+            </label>
+            <label class="field">
+              初始资金
+              <select id="online-start-cash">
+                <option value="15000">¥15,000</option>
+                <option value="25000" selected>¥25,000</option>
+                <option value="40000">¥40,000</option>
+              </select>
+            </label>
+          </div>
+          <button id="btn-create-room" class="btn btn-primary full-width">🏛️ 创建新房间</button>
+        </div>
+
+        <div class="subcard">
+          <h4>加入房间</h4>
+          <label class="field">
+            5 位房间号
+            <input id="join-room-code" type="text" maxlength="6" placeholder="例如：8848A" />
+          </label>
+          <button id="btn-join-room" class="btn btn-gold full-width">🔑 进入房间</button>
+        </div>
+      </div>
+
+      <!-- 联机等候室 -->
+      <div id="online-room-box" class="hidden">
+        <div class="room-header">
+          <div>
+            <h3>房间号：<span id="room-code-display" class="gold-text">-----</span></h3>
+            <p class="muted">将房间号发给好友，即可在同一网页加入对局</p>
+          </div>
+          <div class="room-actions">
+            <button id="btn-copy-room" class="btn btn-ghost">📋 复制房间号</button>
+            <button id="btn-room-add-ai" class="btn btn-gold hidden">+ 添加 AI 补位</button>
+            <button id="btn-room-start" class="btn btn-primary hidden">🚀 房主开局</button>
+            <button id="btn-leave-room" class="btn btn-danger">离开房间</button>
+          </div>
+        </div>
+        <div id="room-player-list" class="seat-grid"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== 游戏主视图 ==================== -->
+  <main id="game-view" class="game-layout hidden">
+    <!-- 左侧：玩家榜单 & 快捷操作 -->
+    <aside class="sidebar sidebar-left">
+      <div class="card compact-card">
+        <div class="section-title">
+          <h3>🏆 财阀资产榜</h3>
+          <span id="turn-counter" class="badge">第 1 回合</span>
+        </div>
+        <div id="player-roster" class="roster-list"></div>
+      </div>
+
+      <div class="card compact-card">
+        <div class="section-title">
+          <h3>💼 资本运作</h3>
+        </div>
+        <div class="action-grid">
+          <button id="btn-manage-assets" class="btn btn-gold">🏗️ 建楼 / 抵押</button>
+          <button id="btn-open-trade" class="btn btn-ghost">🤝 资产并购</button>
+          <button id="btn-declare-bankrupt" class="btn btn-danger">💥 申请破产</button>
+        </div>
+        <div id="debt-banner" class="debt-banner hidden">
+          <strong>⚠️ 资金链告警！</strong>
+          <p id="debt-banner-text">需筹集资金偿还债务</p>
+          <button id="btn-pay-debt" class="btn btn-primary full-width">💰 立即偿还债务</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- 中间：11x11 经典 40 格大棋盘 -->
+    <section class="board-wrapper">
+      <div id="board-grid" class="board-grid">
+        <!-- 40 格由 JS 动态生成，中心区域放置控制面板 -->
+        <div class="board-center">
+          <div class="center-header">
+            <div class="pool-pill">
+              🏦 预售监管资金池：<strong id="free-parking-pool">¥0</strong>
+            </div>
+            <div id="online-turn-badge" class="badge hidden">联机同步中</div>
+          </div>
+
+          <div class="center-title">
+            <div class="emblem">👑</div>
+            <h2>许家印模拟器</h2>
+            <p id="active-player-banner">等待开局...</p>
+            <p id="active-quote" class="quote-text"></p>
+          </div>
+
+          <!-- 骰子区 -->
+          <div class="dice-stage">
+            <div id="die-1" class="die">⚀</div>
+            <div id="die-2" class="die">⚅</div>
+          </div>
+
+          <!-- 主操作按钮 -->
+          <div class="center-controls">
+            <button id="btn-roll-dice" class="btn btn-primary btn-lg">🎲 掷骰子</button>
+            <button id="btn-end-turn" class="btn btn-gold btn-lg hidden">✅ 结束回合</button>
+          </div>
+
+          <!-- 限高出狱选项 -->
+          <div id="jail-controls" class="jail-controls hidden">
+            <span class="muted">当前处于【限制高消费】：</span>
+            <div class="jail-btns">
+              <button id="btn-jail-pay" class="btn btn-gold btn-sm">💳 缴纳 ¥500 解除</button>
+              <button id="btn-jail-card" class="btn btn-primary btn-sm hidden">🛡️ 使用白衣骑士函</button>
+            </div>
+          </div>
+
+          <!-- 底部精简动态 -->
+          <div id="last-event-ticker" class="event-ticker">点击棋盘任意地块可查看详细地契与租金表</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 右侧：财经快讯日志 & 联机聊天 -->
+    <aside class="sidebar sidebar-right">
+      <div class="card log-card">
+        <div class="section-title">
+          <h3>📰 地产财经快讯</h3>
+          <button id="btn-clear-log" class="btn-link">清空</button>
+        </div>
+        <div id="game-log" class="log-list"></div>
+      </div>
+
+      <div id="chat-card" class="card chat-card hidden">
+        <div class="section-title">
+          <h3>💬 财阀密谈室</h3>
+        </div>
+        <div id="chat-messages" class="chat-list"></div>
+        <div class="quick-emojis">
+          <button class="emoji-btn" data-msg="先定一个小目标！💰">💰</button>
+          <button class="emoji-btn" data-msg="兄弟，这块地让给我吧🤝">🤝</button>
+          <button class="emoji-btn" data-msg="资金链要断了救命！🆘">🆘</button>
+          <button class="emoji-btn" data-msg="白衣骑士来救场了🛡️">🛡️</button>
+        </div>
+        <form id="chat-form" class="chat-form">
+          <input id="chat-input" type="text" maxlength="80" placeholder="发送消息..." />
+          <button type="submit" class="btn btn-gold btn-sm">发送</button>
+        </form>
+      </div>
+    </aside>
+  </main>
+
+  <!-- ==================== 通用模态弹窗 ==================== -->
+  <div id="modal-backdrop" class="modal-backdrop hidden">
+    <div id="modal-box" class="modal-box">
+      <div class="modal-header">
+        <h3 id="modal-title">提示</h3>
+        <button id="modal-close" class="modal-close">✕</button>
+      </div>
+      <div id="modal-body" class="modal-body"></div>
+      <div id="modal-footer" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- 按依赖顺序加载模块化脚本（支持 file:// 本地打开与 GitHub Pages 静态部署） -->
+  <script src="js/config.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/firebase-sync.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>

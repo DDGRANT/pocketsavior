@@ -1,0 +1,920 @@
+/* =========================================================
+   js/ui.js - 界面渲染、大厅管理、弹窗交互与联机事件绑定
+   ========================================================= */
+(function () {
+  const {
+    AVATARS,
+    TYCOON_PRESETS,
+    GROUP_COLORS,
+    BOARD_TILES,
+    getTileGridPos,
+    Audio,
+    Online,
+    Engine
+  } = window.XJY;
+
+  const DICE_FACES = ["", "⚀", "⚁", "⚂", "⚃", "⚄", "⚅"];
+  const $ = (id) => document.getElementById(id);
+
+  // 本地大厅席位数据（默认 4 人，支持 2-8 人）
+  let localSeats = TYCOON_PRESETS.slice(0, 4).map((p, i) => ({
+    ...p,
+    id: "local_" + i
+  }));
+  let currentOnlineRoom = null;
+  let activeModalKind = null; // null | buy | auction | winner | manual
+
+  // ==================== 通用模态框工具 ====================
+  function openModal({ title, bodyHtml, footerButtons = [], closable = true, kind = "manual" }) {
+    activeModalKind = kind;
+    $("modal-title").textContent = title;
+    $("modal-body").innerHTML = bodyHtml;
+    const footer = $("modal-footer");
+    footer.innerHTML = "";
+    footerButtons.forEach((btnCfg) => {
+      const b = document.createElement("button");
+      b.className = "btn " + (btnCfg.cls || "btn-ghost");
+      b.textContent = btnCfg.text;
+      if (btnCfg.disabled) b.disabled = true;
+      b.onclick = btnCfg.onClick;
+      footer.appendChild(b);
+    });
+    $("modal-close").classList.toggle("hidden", !closable);
+    $("modal-backdrop").classList.remove("hidden");
+  }
+
+  function closeModal() {
+    activeModalKind = null;
+    $("modal-backdrop").classList.add("hidden");
+  }
+
+  $("modal-close").onclick = closeModal;
+
+  // ==================== 顶部栏按钮 ====================
+  $("btn-sound").onclick = () => {
+    const on = Audio.toggle();
+    $("btn-sound").textContent = on ? "🔊 音效开" : "🔇 静音";
+  };
+
+  $("btn-rules").onclick = () => {
+    openModal({
+      title: "📜 《许家印模拟器》核心规则说明",
+      bodyHtml: `
+        <p><strong>1. 基础目标：</strong>通过拿地、垄断同色系建楼、收取高额租金与并购谈判，让所有竞争对手资金链断裂破产，成为中国地产之王。</p>
+        <p><strong>2. 司法拍卖：</strong>踩到无主地块若选择放弃拿地，将立即触发全场公开司法拍卖，价高者得。</p>
+        <p><strong>3. 均衡开发建楼：</strong>集齐同色系全部地块（且无抵押）后，可在「建楼/抵押」中加盖住宅（1-4栋）直至升级为「地标总部 🏨」。同色系楼层差不得超过 1 级。</p>
+        <p><strong>4. 抵押融资与赎回：</strong>无建筑地块可抵押获得 50% 现金救急；赎回需支付 55% 资金。</p>
+        <p><strong>5. 限制高消费：</strong>掷出对子可立即解除，或缴纳 ¥500 执行款 / 使用「白衣骑士担保函」解除；连续三次对子也会因杠杆过高进入限高。</p>
+        <p><strong>6. 预售监管资金池：</strong>所有税费、罚款与限高执行款均进入监管池，踩到左上角【预售监管池】格的玩家一次性全额领走！</p>
+      `,
+      footerButtons: [{ text: "我明白了", cls: "btn-gold", onClick: closeModal }]
+    });
+  };
+
+  function openFirebaseConfigModal() {
+    const saved = Online.getSavedConfig() || {};
+    openModal({
+      title: "🌐 配置 Firebase 实时联机节点",
+      bodyHtml: `
+        <p class="muted">单机/人机模式无需配置即可游玩。如需在 GitHub Pages 上与好友跨设备联机，请填入你在 Firebase Realtime Database 创建的配置：</p>
+        <label class="field">
+          快速粘贴 firebaseConfig JSON（可选，自动解析下方字段）
+          <textarea id="fb-json-paste" rows="3" placeholder='{"apiKey":"...","databaseURL":"https://xxx-default-rtdb.firebaseio.com"}'></textarea>
+        </label>
+        <label class="field">
+          Database URL（必填）
+          <input id="fb-db-url" type="text" value="${saved.databaseURL || ""}" placeholder="https://your-project-default-rtdb.firebaseio.com" />
+        </label>
+        <label class="field">
+          API Key（必填）
+          <input id="fb-api-key" type="text" value="${saved.apiKey || ""}" placeholder="AIzaSy..." />
+        </label>
+        <label class="field">
+          Project ID（选填）
+          <input id="fb-project-id" type="text" value="${saved.projectId || ""}" placeholder="your-project-id" />
+        </label>
+      `,
+      footerButtons: [
+        {
+          text: "清除配置",
+          cls: "btn-danger",
+          onClick: () => Online.clearConfig()
+        },
+        {
+          text: "保存并重载",
+          cls: "btn-gold",
+          onClick: () => {
+            let dbUrl = $("fb-db-url").value.trim();
+            let apiKey = $("fb-api-key").value.trim();
+            let projectId = $("fb-project-id").value.trim();
+            const rawJson = $("fb-json-paste").value.trim();
+            if (rawJson) {
+              try {
+                const parsed = JSON.parse(rawJson);
+                dbUrl = parsed.databaseURL || dbUrl;
+                apiKey = parsed.apiKey || apiKey;
+                projectId = parsed.projectId || projectId;
+              } catch (_) {
+                alert("JSON 格式有误，请检查是否为标准双引号 JSON，或直接填写下方表单。");
+                return;
+              }
+            }
+            if (!dbUrl || !apiKey) {
+              alert("请至少填写 Database URL 和 API Key！");
+              return;
+            }
+            Online.saveConfig({ databaseURL: dbUrl, apiKey, projectId });
+          }
+        }
+      ]
+    });
+  }
+
+  $("btn-fb-config").onclick = openFirebaseConfigModal;
+  $("btn-open-fb-modal-2").onclick = openFirebaseConfigModal;
+
+  $("btn-back-lobby").onclick = async () => {
+    if (!confirm("确定要退出当前对局并返回大厅吗？")) return;
+    if (Online.getRoomCode()) await Online.leaveRoom();
+    $("game-view").classList.add("hidden");
+    $("btn-back-lobby").classList.add("hidden");
+    $("lobby-view").classList.remove("hidden");
+    closeModal();
+    updateOnlineLobbyUI();
+  };
+
+  // ==================== 大厅切换 ====================
+  $("tab-local").onclick = () => {
+    $("tab-local").classList.add("active");
+    $("tab-online").classList.remove("active");
+    $("panel-local").classList.remove("hidden");
+    $("panel-online").classList.add("hidden");
+  };
+
+  $("tab-online").onclick = () => {
+    $("tab-online").classList.add("active");
+    $("tab-local").classList.remove("active");
+    $("panel-online").classList.remove("hidden");
+    $("panel-local").classList.add("hidden");
+    updateOnlineLobbyUI();
+  };
+
+  // ==================== 单机大厅渲染 ====================
+  function renderLocalSeats() {
+    const container = $("seat-list");
+    container.innerHTML = "";
+    localSeats.forEach((seat, idx) => {
+      const card = document.createElement("div");
+      card.className = "seat-card";
+      card.style.borderTop = `3px solid ${seat.color}`;
+      card.innerHTML = `
+        <div class="seat-card-top">
+          <span class="seat-title-tag">席位 #${idx + 1} · ${seat.title || "地产大亨"}</span>
+          <div>
+            <button class="btn btn-sm ${seat.isAI ? "btn-ghost" : "btn-gold"}" data-toggle-ai="${idx}">
+              ${seat.isAI ? "🤖 AI 托管" : "👤 人类玩家"}
+            </button>
+            ${localSeats.length > 2 ? `<button class="btn btn-sm btn-danger" data-del-seat="${idx}">✕</button>` : ""}
+          </div>
+        </div>
+        <div class="seat-row">
+          <select data-avatar="${idx}">
+            ${AVATARS.map((a) => `<option value="${a}" ${a === seat.avatar ? "selected" : ""}>${a}</option>`).join("")}
+          </select>
+          <input type="text" maxlength="12" value="${seat.name}" data-name="${idx}" placeholder="自定义大佬名字" />
+          <input type="color" value="${seat.color}" data-color="${idx}" title="代表色" />
+        </div>
+        <div class="seat-quote">“${seat.quote || "高歌猛进，拿地称王！"}”</div>
+      `;
+      container.appendChild(card);
+    });
+
+    // 绑定输入事件
+    container.querySelectorAll("[data-name]").forEach((el) => {
+      el.oninput = (e) => { localSeats[e.target.dataset.name].name = e.target.value; };
+    });
+    container.querySelectorAll("[data-avatar]").forEach((el) => {
+      el.onchange = (e) => { localSeats[e.target.dataset.avatar].avatar = e.target.value; };
+    });
+    container.querySelectorAll("[data-color]").forEach((el) => {
+      el.oninput = (e) => {
+        const i = e.target.dataset.color;
+        localSeats[i].color = e.target.value;
+        e.target.closest(".seat-card").style.borderTopColor = e.target.value;
+      };
+    });
+    container.querySelectorAll("[data-toggle-ai]").forEach((el) => {
+      el.onclick = (e) => {
+        const i = Number(e.target.dataset.toggleAi);
+        localSeats[i].isAI = !localSeats[i].isAI;
+        renderLocalSeats();
+      };
+    });
+    container.querySelectorAll("[data-del-seat]").forEach((el) => {
+      el.onclick = (e) => {
+        const i = Number(e.target.dataset.delSeat);
+        localSeats.splice(i, 1);
+        renderLocalSeats();
+      };
+    });
+
+    $("btn-add-seat").disabled = localSeats.length >= 8;
+  }
+
+  $("btn-add-seat").onclick = () => {
+    if (localSeats.length >= 8) return;
+    const preset = TYCOON_PRESETS[localSeats.length % TYCOON_PRESETS.length];
+    localSeats.push({ ...preset, id: "local_" + Date.now() });
+    renderLocalSeats();
+  };
+
+  $("btn-reset-presets").onclick = () => {
+    localSeats = TYCOON_PRESETS.slice(0, 4).map((p, i) => ({ ...p, id: "local_" + i }));
+    renderLocalSeats();
+  };
+
+  $("btn-start-local").onclick = () => {
+    if (localSeats.length < 2) {
+      alert("至少需要 2 名玩家才能开局！");
+      return;
+    }
+    const startCash = Number($("select-start-cash").value) || 25000;
+    enterGameView(false);
+    Engine.initGame(localSeats, startCash, "local");
+  };
+
+  // ==================== 联机大厅逻辑 ====================
+  function initOnlineControls() {
+    $("online-avatar").innerHTML = AVATARS.map((a) => `<option value="${a}">${a}</option>`).join("");
+  }
+
+  function updateOnlineLobbyUI() {
+    const ready = Online.isReady();
+    $("online-status-text").textContent = ready
+      ? "✅ Firebase 实时联机节点已连接，可创建或加入 2-8 人房间。"
+      : "⚠️ 尚未配置 Firebase 联机节点。点击右上角「配置联机节点」填入配置后即可跨设备联机。";
+    $("btn-create-room").disabled = !ready;
+    $("btn-join-room").disabled = !ready;
+
+    const inRoom = !!Online.getRoomCode();
+    $("online-setup-box").classList.toggle("hidden", inRoom);
+    $("online-room-box").classList.toggle("hidden", !inRoom);
+  }
+
+  $("btn-create-room").onclick = async () => {
+    try {
+      const code = await Online.createRoom({
+        nickname: $("online-nickname").value.trim() || "许家印",
+        avatar: $("online-avatar").value,
+        color: $("online-color").value,
+        maxPlayers: $("online-max-players").value,
+        startCash: $("online-start-cash").value
+      });
+      $("room-code-display").textContent = code;
+      updateOnlineLobbyUI();
+    } catch (e) {
+      alert(e.message || "创建房间失败");
+    }
+  };
+
+  $("btn-join-room").onclick = async () => {
+    try {
+      const code = await Online.joinRoom($("join-room-code").value, {
+        nickname: $("online-nickname").value.trim() || "地产大佬",
+        avatar: $("online-avatar").value,
+        color: $("online-color").value
+      });
+      $("room-code-display").textContent = code;
+      updateOnlineLobbyUI();
+    } catch (e) {
+      alert(e.message || "加入房间失败");
+    }
+  };
+
+  $("btn-copy-room").onclick = () => {
+    const code = Online.getRoomCode();
+    if (!code) return;
+    navigator.clipboard?.writeText(code);
+    alert(`已复制房间号：${code}`);
+  };
+
+  $("btn-room-add-ai").onclick = async () => {
+    if (!currentOnlineRoom) return;
+    const count = Object.keys(currentOnlineRoom.seats || {}).length;
+    if (count >= (currentOnlineRoom.maxPlayers || 8)) return alert("房间已满");
+    const preset = TYCOON_PRESETS[count % TYCOON_PRESETS.length];
+    const customName = prompt("为 AI 补位大佬命名：", preset.name);
+    if (customName === null) return;
+    await Online.addAISeat({ ...preset, name: customName.trim() || preset.name });
+  };
+
+  $("btn-room-start").onclick = async () => {
+    if (!currentOnlineRoom || !Online.isHost()) return;
+    const seats = Object.values(currentOnlineRoom.seats || {}).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+    if (seats.length < 2) return alert("至少需要 2 名玩家才能开局（可添加 AI 补位）！");
+    enterGameView(true);
+    const initialState = Engine.initGame(seats, currentOnlineRoom.startCash || 25000, "online");
+    await Online.startOnlineGame(initialState);
+  };
+
+  $("btn-leave-room").onclick = async () => {
+    await Online.leaveRoom();
+    currentOnlineRoom = null;
+    updateOnlineLobbyUI();
+  };
+
+  Online.setCallbacks({
+    onRoomUpdate(room) {
+      if (!room) {
+        currentOnlineRoom = null;
+        if (!$("game-view").classList.contains("hidden")) {
+          alert("房主已解散房间，返回大厅。");
+          $("game-view").classList.add("hidden");
+          $("btn-back-lobby").classList.add("hidden");
+          $("lobby-view").classList.remove("hidden");
+        }
+        updateOnlineLobbyUI();
+        return;
+      }
+      currentOnlineRoom = room;
+      $("room-code-display").textContent = room.code;
+      const isHost = Online.isHost();
+      $("btn-room-add-ai").classList.toggle("hidden", !isHost);
+      $("btn-room-start").classList.toggle("hidden", !isHost);
+
+      const seats = Object.values(room.seats || {}).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
+      const list = $("room-player-list");
+      list.innerHTML = "";
+      seats.forEach((s) => {
+        const div = document.createElement("div");
+        div.className = "seat-card";
+        div.style.borderTop = `3px solid ${s.color}`;
+        div.innerHTML = `
+          <div class="seat-card-top">
+            <strong>${s.avatar} ${s.name} ${s.id === room.hostId ? "👑(房主)" : ""}</strong>
+            <span class="badge">${s.isAI ? "AI" : "在线"}</span>
+          </div>
+          ${isHost && s.id !== room.hostId ? `<button class="btn btn-sm btn-danger" data-kick="${s.id}">移出房间</button>` : ""}
+        `;
+        list.appendChild(div);
+      });
+      list.querySelectorAll("[data-kick]").forEach((btn) => {
+        btn.onclick = () => Online.removeSeat(btn.dataset.kick);
+      });
+
+      if (room.status === "playing" && $("game-view").classList.contains("hidden")) {
+        enterGameView(true);
+      }
+    },
+    onStateUpdate(remoteState) {
+      if ($("game-view").classList.contains("hidden")) {
+        enterGameView(true);
+      }
+      Engine.applyRemoteState(remoteState);
+    },
+    onChatUpdate(messages) {
+      const box = $("chat-messages");
+      box.innerHTML = messages.map((m) => `
+        <div class="chat-msg">
+          <strong style="color:${m.color || "#d4af37"}">${m.name}：</strong>
+          <span>${escapeHtml(m.text)}</span>
+        </div>
+      `).join("");
+      box.scrollTop = box.scrollHeight;
+    }
+  });
+
+  // ==================== 聊天表单 ====================
+  $("chat-form").onsubmit = (e) => {
+    e.preventDefault();
+    const input = $("chat-input");
+    const text = input.value.trim();
+    if (!text) return;
+    const st = Engine.getState();
+    const me = st?.players.find((p) => p.clientId === Online.getClientId());
+    Online.sendChat(me ? me.name : $("online-nickname").value || "大佬", me ? me.color : "#d4af37", text);
+    input.value = "";
+  };
+
+  document.querySelectorAll(".emoji-btn").forEach((btn) => {
+    btn.onclick = () => {
+      const st = Engine.getState();
+      const me = st?.players.find((p) => p.clientId === Online.getClientId());
+      Online.sendChat(me ? me.name : "大佬", me ? me.color : "#d4af37", btn.dataset.msg);
+    };
+  });
+
+  // ==================== 棋盘构建 ====================
+  function buildBoardDOM() {
+    const grid = $("board-grid");
+    grid.querySelectorAll(".tile").forEach((el) => el.remove());
+
+    BOARD_TILES.forEach((tile) => {
+      const pos = getTileGridPos(tile.id);
+      const el = document.createElement("div");
+      const isCorner = tile.id % 10 === 0;
+      el.className = "tile" + (isCorner ? " corner" : "");
+      el.dataset.tileId = tile.id;
+      el.style.gridRow = pos.row;
+      el.style.gridColumn = pos.col;
+
+      if (tile.type === "property") {
+        el.innerHTML = `
+          <div class="tile-color-bar" style="background:${GROUP_COLORS[tile.group]}" data-houses="${tile.id}"></div>
+          <div class="tile-name">${tile.name}</div>
+          <div class="tile-price">¥${tile.price}</div>
+          <div class="owner-strip" data-owner="${tile.id}"></div>
+          <div class="token-layer" data-tokens="${tile.id}"></div>
+        `;
+      } else if (tile.type === "infra" || tile.type === "finance") {
+        el.innerHTML = `
+          <div class="tile-icon">${tile.icon}</div>
+          <div class="tile-name">${tile.name}</div>
+          <div class="tile-price">¥${tile.price}</div>
+          <div class="owner-strip" data-owner="${tile.id}"></div>
+          <div class="token-layer" data-tokens="${tile.id}"></div>
+        `;
+      } else {
+        el.innerHTML = `
+          <div class="tile-icon">${tile.icon || ""}</div>
+          <div class="tile-name">${tile.name}</div>
+          ${tile.amount ? `<div class="tile-price">-¥${tile.amount}</div>` : ""}
+          <div class="token-layer" data-tokens="${tile.id}"></div>
+        `;
+      }
+
+      el.onclick = () => showTileDeedModal(tile.id);
+      grid.appendChild(el);
+    });
+  }
+
+  function enterGameView(isOnline) {
+    $("lobby-view").classList.add("hidden");
+    $("game-view").classList.remove("hidden");
+    $("btn-back-lobby").classList.remove("hidden");
+    $("chat-card").classList.toggle("hidden", !isOnline);
+    $("online-turn-badge").classList.toggle("hidden", !isOnline);
+    buildBoardDOM();
+  }
+
+  // ==================== 渲染游戏主状态 ====================
+  function renderGame(state) {
+    if (!state) return;
+    const cur = Engine.getCurrentPlayer();
+    const canAct = Engine.canControlPlayer(cur);
+
+    $("turn-counter").textContent = `第 ${state.turnCount} 回合`;
+    $("free-parking-pool").textContent = `¥${(state.freeParkingPool || 0).toLocaleString()}`;
+    $("die-1").textContent = DICE_FACES[state.dice[0]] || "⚀";
+    $("die-2").textContent = DICE_FACES[state.dice[1]] || "⚅";
+    $("last-event-ticker").textContent = state.lastTicker || "";
+
+    if (cur) {
+      $("active-player-banner").innerHTML = `当前回合：<span style="color:${cur.color}">${cur.avatar} ${cur.name}</span>${cur.isAI ? " (AI思考中...)" : ""}`;
+      $("active-quote").textContent = `“${cur.quote}”`;
+    }
+
+    // 渲染左侧财阀资产榜
+    const roster = $("player-roster");
+    roster.innerHTML = state.players.map((p, idx) => {
+      const ownedCount = Engine.getOwnedTiles(p.id).length;
+      const netWorth = Engine.getNetWorth(p.id);
+      return `
+        <div class="roster-item ${idx === state.turnIndex ? "active" : ""} ${p.bankrupt ? "bankrupt" : ""}" style="border-left-color:${p.color}">
+          <div class="roster-head">
+            <span class="roster-name">${p.avatar} ${escapeHtml(p.name)} ${p.isAI ? "🤖" : ""}</span>
+            <span class="roster-cash">${p.bankrupt ? "已破产" : "¥" + p.cash.toLocaleString()}</span>
+          </div>
+          <div class="roster-meta">
+            <span>净资产 ¥${netWorth.toLocaleString()}</span>
+            <span>地块 ${ownedCount}${p.inJail ? " · ⛓️限高" : ""}${p.jailCards ? ` · 🛡️×${p.jailCards}` : ""}</span>
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    // 更新棋盘 40 格状态
+    BOARD_TILES.forEach((tile) => {
+      const tileEl = document.querySelector(`.tile[data-tile-id="${tile.id}"]`);
+      if (!tileEl) return;
+      const ts = state.tilesState[tile.id];
+      if (ts) {
+        tileEl.classList.toggle("mortgaged", !!ts.mortgaged);
+        const ownerStrip = tileEl.querySelector(`[data-owner="${tile.id}"]`);
+        if (ownerStrip) {
+          const owner = ts.ownerId ? Engine.getPlayer(ts.ownerId) : null;
+          ownerStrip.style.background = owner ? owner.color : "transparent";
+        }
+        const houseBar = tileEl.querySelector(`[data-houses="${tile.id}"]`);
+        if (houseBar) {
+          houseBar.textContent = ts.houses === 5 ? "🏨" : "🏠".repeat(ts.houses || 0);
+        }
+      }
+
+      const tokenLayer = tileEl.querySelector(`[data-tokens="${tile.id}"]`);
+      if (tokenLayer) {
+        const here = state.players.filter((p) => !p.bankrupt && p.pos === tile.id);
+        tokenLayer.innerHTML = here.map((p) => `
+          <div class="token ${cur && p.id === cur.id ? "current-turn" : ""}" style="background:${p.color}" title="${p.name}">
+            ${p.avatar}
+          </div>
+        `).join("");
+      }
+    });
+
+    // 控制按钮状态
+    const showRoll = state.phase === "ready" && canAct;
+    const showEnd = state.phase === "rolled" && canAct;
+    $("btn-roll-dice").classList.toggle("hidden", !showRoll);
+    $("btn-end-turn").classList.toggle("hidden", !showEnd);
+
+    // 限高（监狱）控制栏
+    const showJail = state.phase === "ready" && canAct && cur && cur.inJail;
+    $("jail-controls").classList.toggle("hidden", !showJail);
+    if (showJail) {
+      $("btn-jail-pay").disabled = cur.cash < 500;
+      $("btn-jail-card").classList.toggle("hidden", cur.jailCards <= 0);
+    }
+
+    // 债务危机条
+    const debt = state.pendingDebt;
+    const isMyDebt = debt && Engine.canControlPlayer(Engine.getPlayer(debt.playerId));
+    $("debt-banner").classList.toggle("hidden", !isMyDebt);
+    if (isMyDebt) {
+      const debtor = Engine.getPlayer(debt.playerId);
+      $("debt-banner-text").textContent = `欠款 ¥${debt.amount.toLocaleString()}（${debt.reason}），当前现金 ¥${debtor.cash.toLocaleString()}。请先「建楼/抵押」筹款或申请破产。`;
+      $("btn-pay-debt").disabled = debtor.cash < debt.amount;
+    }
+
+    // 资本运作按钮可用性
+    const allowOps = canAct && state.phase !== "auction" && state.phase !== "finished";
+    $("btn-manage-assets").disabled = !(allowOps || isMyDebt);
+    $("btn-open-trade").disabled = !allowOps;
+    $("btn-declare-bankrupt").disabled = !(allowOps || isMyDebt);
+
+    // 财经快讯日志
+    $("game-log").innerHTML = (state.logs || []).map((l) => `
+      <div class="log-entry ${l.kind || ""}">[R${l.turn}] ${escapeHtml(l.text)}</div>
+    `).join("");
+
+    // 处理自动弹窗（拍地 / 司法拍卖 / 胜利结算）
+    syncContextualModal(state);
+  }
+
+  function syncContextualModal(state) {
+    if (state.phase === "finished" && state.winnerId) {
+      const winner = Engine.getPlayer(state.winnerId);
+      const ranking = [...state.players].sort((a, b) => Engine.getNetWorth(b.id) - Engine.getNetWorth(a.id));
+      openModal({
+        title: "👑 地产帝国终局结算",
+        kind: "winner",
+        closable: true,
+        bodyHtml: `
+          <div style="text-align:center; padding:8px 0;">
+            <div style="font-size:3rem;">${winner.avatar}</div>
+            <h2 class="gold-text">${escapeHtml(winner.name)} 问鼎中国地产之王！</h2>
+            <p class="muted">“${winner.quote}”</p>
+          </div>
+          <table class="deed-table">
+            ${ranking.map((p, i) => `
+              <tr>
+                <td>#${i + 1} ${p.avatar} ${escapeHtml(p.name)}</td>
+                <td>${p.bankrupt ? "已破产清盘" : "净资产 ¥" + Engine.getNetWorth(p.id).toLocaleString()}</td>
+              </tr>
+            `).join("")}
+          </table>
+        `,
+        footerButtons: [{ text: "返回大厅", cls: "btn-gold", onClick: () => $("btn-back-lobby").click() }]
+      });
+      return;
+    }
+
+    if (state.phase === "buyPrompt" && state.pendingPurchaseTileId !== null) {
+      const cur = Engine.getCurrentPlayer();
+      if (Engine.canControlPlayer(cur)) {
+        const tile = BOARD_TILES[state.pendingPurchaseTileId];
+        const canAfford = cur.cash >= tile.price;
+        openModal({
+          title: `🏗️ 土拍决策：${tile.name}`,
+          kind: "buy",
+          closable: false,
+          bodyHtml: buildDeedHtml(tile) + `
+            <p class="muted" style="margin-top:8px;">
+              你当前现金：<strong class="gold-text">¥${cur.cash.toLocaleString()}</strong>。
+              若放弃拿地，该地块将立即进入<strong>全场司法公开拍卖</strong>！
+            </p>
+          `,
+          footerButtons: [
+            {
+              text: "🔨 放弃（触发司法拍卖）",
+              cls: "btn-danger",
+              onClick: () => { closeModal(); Engine.declinePendingProperty(); }
+            },
+            {
+              text: `💰 拿地开发（¥${tile.price.toLocaleString()}）`,
+              cls: "btn-gold",
+              disabled: !canAfford,
+              onClick: () => { closeModal(); Engine.buyPendingProperty(); }
+            }
+          ]
+        });
+      }
+      return;
+    }
+
+    if (state.phase === "auction" && state.auction) {
+      const auc = state.auction;
+      const tile = BOARD_TILES[auc.tileId];
+      const bidder = Engine.getPlayer(auc.turnOrder[auc.bidderIndex]);
+      const highest = auc.highestBidderId ? Engine.getPlayer(auc.highestBidderId) : null;
+      const canBid = Engine.canControlPlayer(bidder);
+      const minBid = auc.highestBidderId ? auc.currentBid + 100 : auc.currentBid;
+
+      openModal({
+        title: `🔨 司法公开拍卖：${tile.name}`,
+        kind: "auction",
+        closable: false,
+        bodyHtml: `
+          <div class="subcard">
+            <div>挂牌评估价：<strong>¥${tile.price.toLocaleString()}</strong></div>
+            <div>当前最高价：<strong class="gold-text" style="font-size:1.2rem;">¥${auc.currentBid.toLocaleString()}</strong>（${highest ? highest.avatar + " " + highest.name : "暂无出价"}）</div>
+            <div>当前轮到报价：<strong style="color:${bidder.color}">${bidder.avatar} ${bidder.name}</strong>（现金 ¥${bidder.cash.toLocaleString()}）</div>
+          </div>
+          ${!canBid ? `<p class="muted">等待 ${bidder.name} 做出竞拍决策...</p>` : ""}
+        `,
+        footerButtons: canBid ? [
+          { text: "放弃竞拍", cls: "btn-danger", onClick: () => Engine.passAuction() },
+          { text: `+¥100`, cls: "btn-ghost", disabled: bidder.cash < minBid, onClick: () => Engine.placeAuctionBid(100) },
+          { text: `+¥500`, cls: "btn-gold", disabled: bidder.cash < (auc.highestBidderId ? auc.currentBid + 500 : auc.currentBid + 400), onClick: () => Engine.placeAuctionBid(500) },
+          { text: `+¥1000`, cls: "btn-primary", disabled: bidder.cash < (auc.highestBidderId ? auc.currentBid + 1000 : auc.currentBid + 900), onClick: () => Engine.placeAuctionBid(1000) }
+        ] : []
+      });
+      return;
+    }
+
+    // 如果之前是自动弹窗，但阶段已切走，则关闭
+    if (activeModalKind === "buy" || activeModalKind === "auction") {
+      closeModal();
+    }
+  }
+
+  // ==================== 地契详情弹窗 ====================
+  function buildDeedHtml(tile) {
+    const state = Engine.getState();
+    const ts = state?.tilesState[tile.id];
+    const owner = ts && ts.ownerId ? Engine.getPlayer(ts.ownerId) : null;
+    const color = tile.group ? GROUP_COLORS[tile.group] : "#334155";
+
+    if (tile.type === "property") {
+      return `
+        <div class="deed-card">
+          <div class="deed-banner" style="background:${color}">${tile.name}</div>
+          <table class="deed-table">
+            <tr><td>归属权</td><td>${owner ? owner.avatar + " " + owner.name : "国资委待拍"}</td></tr>
+            <tr><td>挂牌地价</td><td>¥${tile.price.toLocaleString()}</td></tr>
+            <tr><td>单栋开发成本</td><td>¥${tile.houseCost.toLocaleString()}</td></tr>
+            <tr><td>空地基础租金（垄断翻倍）</td><td>¥${tile.rents[0]} / ¥${tile.rents[0] * 2}</td></tr>
+            <tr><td>1 栋住宅 🏠</td><td>¥${tile.rents[1].toLocaleString()}</td></tr>
+            <tr><td>2 栋住宅 🏠🏠</td><td>¥${tile.rents[2].toLocaleString()}</td></tr>
+            <tr><td>3 栋住宅 🏠🏠🏠</td><td>¥${tile.rents[3].toLocaleString()}</td></tr>
+            <tr><td>4 栋住宅 🏠🏠🏠🏠</td><td>¥${tile.rents[4].toLocaleString()}</td></tr>
+            <tr><td>地标总部 🏨</td><td>¥${tile.rents[5].toLocaleString()}</td></tr>
+            <tr><td>抵押融资 / 赎回</td><td>¥${Math.floor(tile.price * 0.5)} / ¥${Math.floor(tile.price * 0.55)}</td></tr>
+          </table>
+        </div>
+      `;
+    }
+    if (tile.type === "infra") {
+      return `
+        <div class="deed-card">
+          <div class="deed-banner" style="background:${color}">${tile.icon} ${tile.name}</div>
+          <table class="deed-table">
+            <tr><td>归属权</td><td>${owner ? owner.avatar + " " + owner.name : "待拍"}</td></tr>
+            <tr><td>挂牌价格</td><td>¥${tile.price.toLocaleString()}</td></tr>
+            <tr><td>持有 1 / 2 / 3 / 4 个文旅基建租金</td><td>¥250 / ¥500 / ¥1,000 / ¥2,000</td></tr>
+          </table>
+        </div>
+      `;
+    }
+    if (tile.type === "finance") {
+      return `
+        <div class="deed-card">
+          <div class="deed-banner" style="background:${color}">${tile.icon} ${tile.name}</div>
+          <table class="deed-table">
+            <tr><td>归属权</td><td>${owner ? owner.avatar + " " + owner.name : "待拍"}</td></tr>
+            <tr><td>挂牌价格</td><td>¥${tile.price.toLocaleString()}</td></tr>
+            <tr><td>持有 1 个 / 2 个金融牌照</td><td>骰子点数 × 40 / × 100</td></tr>
+          </table>
+        </div>
+      `;
+    }
+    return `<p>${tile.icon || ""} <strong>${tile.name}</strong>：${tile.desc || "特殊事件格"}</p>`;
+  }
+
+  function showTileDeedModal(tileId) {
+    const tile = BOARD_TILES[tileId];
+    if (!tile) return;
+    openModal({
+      title: `📄 地块档案 · ${tile.name}`,
+      bodyHtml: buildDeedHtml(tile),
+      footerButtons: [{ text: "关闭", cls: "btn-gold", onClick: closeModal }]
+    });
+  }
+
+  // ==================== 资产管理（建楼 / 拆楼 / 抵押 / 赎回） ====================
+  function openAssetModal() {
+    const state = Engine.getState();
+    const targetPlayer = state.pendingDebt
+      ? Engine.getPlayer(state.pendingDebt.playerId)
+      : Engine.getCurrentPlayer();
+    if (!targetPlayer) return;
+
+    const owned = Engine.getOwnedTiles(targetPlayer.id);
+    const rowsHtml = owned.length === 0
+      ? `<p class="muted">名下暂无任何地块资产。</p>`
+      : owned.map((t) => {
+          const ts = state.tilesState[t.id];
+          const color = GROUP_COLORS[t.group] || "#555";
+          const canBuild = Engine.canBuildHouse(targetPlayer.id, t.id);
+          const canSell = Engine.canSellHouse(targetPlayer.id, t.id);
+          const canMort = Engine.canMortgage(targetPlayer.id, t.id);
+          const canUnmort = Engine.canUnmortgage(targetPlayer.id, t.id);
+          const status = ts.mortgaged
+            ? "🔒 已抵押"
+            : ts.houses === 5 ? "🏨 地标总部" : ts.houses > 0 ? "🏠".repeat(ts.houses) : "空地";
+
+          return `
+            <div class="asset-row" style="border-left:4px solid ${color}">
+              <div>
+                <strong>${t.name}</strong> <span class="muted">(${status})</span>
+              </div>
+              <div class="asset-btns">
+                ${t.type === "property" ? `<button class="btn btn-sm btn-gold" data-act="build" data-id="${t.id}" ${canBuild ? "" : "disabled"}>+建楼 ¥${t.houseCost}</button>` : ""}
+                ${t.type === "property" ? `<button class="btn btn-sm btn-ghost" data-act="sell" data-id="${t.id}" ${canSell ? "" : "disabled"}>-拆楼 +¥${Math.floor(t.houseCost * 0.5)}</button>` : ""}
+                ${!ts.mortgaged
+                  ? `<button class="btn btn-sm btn-danger" data-act="mort" data-id="${t.id}" ${canMort ? "" : "disabled"}>抵押 +¥${Math.floor(t.price * 0.5)}</button>`
+                  : `<button class="btn btn-sm btn-primary" data-act="unmort" data-id="${t.id}" ${canUnmort ? "" : "disabled"}>赎回 -¥${Math.floor(t.price * 0.55)}</button>`
+                }
+              </div>
+            </div>
+          `;
+        }).join("");
+
+    openModal({
+      title: `🏗️ 资产开发与抵押融资（${targetPlayer.name} · 现金 ¥${targetPlayer.cash.toLocaleString()}）`,
+      bodyHtml: `<p class="muted">集齐同色系全部未抵押地块后，可按均衡原则逐级建楼；抵押前需先拆除同色系所有建筑。</p>${rowsHtml}`,
+      footerButtons: [{ text: "完成", cls: "btn-gold", onClick: closeModal }]
+    });
+
+    $("modal-body").querySelectorAll("[data-act]").forEach((btn) => {
+      btn.onclick = () => {
+        const id = Number(btn.dataset.id);
+        const act = btn.dataset.act;
+        if (act === "build") Engine.buildHouse(targetPlayer.id, id);
+        if (act === "sell") Engine.sellHouse(targetPlayer.id, id);
+        if (act === "mort") Engine.mortgageTile(targetPlayer.id, id);
+        if (act === "unmort") Engine.unmortgageTile(targetPlayer.id, id);
+        openAssetModal(); // 刷新弹窗
+      };
+    });
+  }
+
+  // ==================== 资产并购谈判 ====================
+  function openTradeModal() {
+    const state = Engine.getState();
+    const me = Engine.getCurrentPlayer();
+    const targets = state.players.filter((p) => !p.bankrupt && p.id !== me.id);
+    if (!targets.length) return;
+
+    let selectedTargetId = targets[0].id;
+
+    function renderTradeBody() {
+      const target = Engine.getPlayer(selectedTargetId);
+      const myTradable = Engine.getOwnedTiles(me.id).filter((t) => state.tilesState[t.id].houses === 0);
+      const theirTradable = Engine.getOwnedTiles(target.id).filter((t) => state.tilesState[t.id].houses === 0);
+
+      openModal({
+        title: "🤝 资产并购谈判",
+        bodyHtml: `
+          <label class="field">
+            选择并购谈判对象
+            <select id="trade-target">
+              ${targets.map((p) => `<option value="${p.id}" ${p.id === selectedTargetId ? "selected" : ""}>${p.avatar} ${p.name}（现金 ¥${p.cash.toLocaleString()}）${p.isAI ? " [AI]" : ""}</option>`).join("")}
+            </select>
+          </label>
+          <div class="trade-cols">
+            <div class="subcard">
+              <h4>我方出价（${me.name}）</h4>
+              <label class="field">现金 (最多 ¥${me.cash})
+                <input id="offer-cash" type="number" min="0" max="${me.cash}" step="100" value="0" />
+              </label>
+              <label class="field">白衣骑士函 (持有 ${me.jailCards})
+                <input id="offer-cards" type="number" min="0" max="${me.jailCards}" value="0" />
+              </label>
+              <div class="trade-prop-list">
+                ${myTradable.length ? myTradable.map((t) => `
+                  <label class="trade-prop-item">
+                    <input type="checkbox" class="offer-tile" value="${t.id}" /> ${t.name} (¥${t.price})
+                  </label>
+                `).join("") : `<span class="muted">无可用地块（有建筑不可交易）</span>`}
+              </div>
+            </div>
+            <div class="subcard">
+              <h4>索取对方资产（${target.name}）</h4>
+              <label class="field">现金 (最多 ¥${target.cash})
+                <input id="req-cash" type="number" min="0" max="${target.cash}" step="100" value="0" />
+              </label>
+              <label class="field">白衣骑士函 (持有 ${target.jailCards})
+                <input id="req-cards" type="number" min="0" max="${target.jailCards}" value="0" />
+              </label>
+              <div class="trade-prop-list">
+                ${theirTradable.length ? theirTradable.map((t) => `
+                  <label class="trade-prop-item">
+                    <input type="checkbox" class="req-tile" value="${t.id}" /> ${t.name} (¥${t.price})
+                  </label>
+                `).join("") : `<span class="muted">对方无可用地块</span>`}
+              </div>
+            </div>
+          </div>
+        `,
+        footerButtons: [
+          { text: "取消", cls: "btn-ghost", onClick: closeModal },
+          {
+            text: "✍️ 签署并购协议",
+            cls: "btn-gold",
+            onClick: () => {
+              const offerTiles = [...document.querySelectorAll(".offer-tile:checked")].map((i) => Number(i.value));
+              const reqTiles = [...document.querySelectorAll(".req-tile:checked")].map((i) => Number(i.value));
+              const res = Engine.executeTrade(me.id, target.id, {
+                offerCash: Math.max(0, Number($("offer-cash").value) || 0),
+                offerCards: Math.max(0, Number($("offer-cards").value) || 0),
+                offerTiles,
+                reqCash: Math.max(0, Number($("req-cash").value) || 0),
+                reqCards: Math.max(0, Number($("req-cards").value) || 0),
+                reqTiles
+              });
+              alert(res.msg);
+              if (res.ok) closeModal();
+            }
+          }
+        ]
+      });
+
+      $("trade-target").onchange = (e) => {
+        selectedTargetId = e.target.value;
+        renderTradeBody();
+      };
+    }
+
+    renderTradeBody();
+  }
+
+  // ==================== 游戏控制按钮绑定 ====================
+  $("btn-roll-dice").onclick = () => {
+    $("die-1").classList.add("rolling");
+    $("die-2").classList.add("rolling");
+    setTimeout(() => {
+      $("die-1").classList.remove("rolling");
+      $("die-2").classList.remove("rolling");
+      Engine.rollDice();
+    }, 260);
+  };
+
+  $("btn-end-turn").onclick = () => Engine.endTurn();
+  $("btn-jail-pay").onclick = () => Engine.payJailFine();
+  $("btn-jail-card").onclick = () => Engine.useJailCard();
+  $("btn-manage-assets").onclick = openAssetModal;
+  $("btn-open-trade").onclick = openTradeModal;
+  $("btn-pay-debt").onclick = () => Engine.payPendingDebt();
+
+  $("btn-declare-bankrupt").onclick = () => {
+    const state = Engine.getState();
+    const target = state.pendingDebt ? Engine.getPlayer(state.pendingDebt.playerId) : Engine.getCurrentPlayer();
+    if (!target) return;
+    if (confirm(`确定让【${target.name}】申请破产清盘吗？名下全部资产将被清算！`)) {
+      Engine.declareBankruptcy(target.id);
+    }
+  };
+
+  $("btn-clear-log").onclick = () => {
+    const st = Engine.getState();
+    if (st) {
+      st.logs = [];
+      renderGame(st);
+    }
+  };
+
+  function escapeHtml(str) {
+    return String(str || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  // ==================== 启动初始化 ====================
+  Engine.setOnChange(renderGame);
+  renderLocalSeats();
+  initOnlineControls();
+  updateOnlineLobbyUI();
+})();
