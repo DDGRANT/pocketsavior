@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>许家印模拟器 · 中国地产大亨风云录</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👑</text></svg>" />
-  <link rel="stylesheet" href="css/style.css?v=6" />
+  <link rel="stylesheet" href="css/style.css?v=7" />
   <!-- Firebase Compat SDK (用于在线联机，离线单机不影响运行) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -196,44 +196,53 @@
     <section class="board-wrapper">
       <div id="board-grid" class="board-grid">
         <!-- 40 格由 JS 动态生成，中心区域放置控制面板 -->
-        <div class="board-center">
-          <div class="center-header">
-            <div class="pool-pill">
-              🏦 预售监管资金池：<strong id="free-parking-pool">¥0</strong>
-            </div>
-            <div id="online-turn-badge" class="badge hidden">联机同步中</div>
+        <!-- 左上象限：标题、监管池、当前回合 -->
+        <div class="board-quad board-quad-tl">
+          <div class="pool-pill">
+            🏦 监管池：<strong id="free-parking-pool">¥0</strong>
           </div>
-
           <div class="center-title">
             <div class="emblem">👑</div>
             <h2>许家印模拟器</h2>
             <p id="active-player-banner">等待开局...</p>
             <p id="active-quote" class="quote-text"></p>
           </div>
+          <div id="online-turn-badge" class="badge hidden">联机同步中</div>
+        </div>
 
-          <!-- 骰子区 -->
+        <!-- 右上象限：双骰子、掷骰子与结束回合、限高操作 -->
+        <div class="board-quad board-quad-tr">
           <div class="dice-stage">
             <div id="die-1" class="die">⚀</div>
             <div id="die-2" class="die">⚅</div>
           </div>
-
-          <!-- 主操作按钮 -->
           <div class="center-controls">
             <button id="btn-roll-dice" class="btn btn-primary btn-lg">🎲 掷骰子</button>
             <button id="btn-end-turn" class="btn btn-gold btn-lg hidden">✅ 结束回合</button>
           </div>
-
-          <!-- 限高出狱选项 -->
           <div id="jail-controls" class="jail-controls hidden">
-            <span class="muted">当前处于【限制高消费】：</span>
+            <span class="muted">【限制高消费】</span>
             <div class="jail-btns">
-              <button id="btn-jail-pay" class="btn btn-gold btn-sm">💳 缴纳 ¥500 解除</button>
-              <button id="btn-jail-card" class="btn btn-primary btn-sm hidden">🛡️ 使用白衣骑士函</button>
+              <button id="btn-jail-pay" class="btn btn-gold btn-sm">💳 ¥500解除</button>
+              <button id="btn-jail-card" class="btn btn-primary btn-sm hidden">🛡️ 担保函</button>
             </div>
           </div>
+        </div>
 
-          <!-- 底部精简动态 -->
-          <div id="last-event-ticker" class="event-ticker">点击棋盘任意地块可查看详细地契与租金表</div>
+        <!-- 左下象限：十字支路说明 -->
+        <div class="board-quad board-quad-bl">
+          <div class="quad-title">⇄ 十字中轴支路说明</div>
+          <p class="quad-desc">• <strong>横向中轴</strong>：万达文旅城 ↔ 海南·海花岛</p>
+          <p class="quad-desc">• <strong>纵向中轴</strong>：恒大足球 ↔ 高铁新城</p>
+          <p class="quad-desc">• 经 4 大枢纽摇骰子：<strong>奇数主路 / 偶数支路</strong></p>
+          <p class="quad-desc">• 停留中央枢纽 🏛️ 可领 <strong>¥500</strong> 过境分红</p>
+        </div>
+
+        <!-- 右下象限：实时财经动态 -->
+        <div class="board-quad board-quad-br">
+          <div class="quad-title">📢 实时盘面动态</div>
+          <div id="last-event-ticker" class="event-ticker quad-ticker">点击棋盘任意地块可查看详细地契与租金表</div>
+        </div>
         </div>
       </div>
     </section>
@@ -300,10 +309,10 @@
   <div id="skill-tooltip" class="skill-tooltip hidden"></div>
 
   <!-- 按依赖顺序加载模块化脚本（支持 file:// 本地打开与 GitHub Pages 静态部署） -->
-  <script src="js/config.js?v=6"></script>
-  <script src="js/audio.js?v=6"></script>
-  <script src="js/firebase-sync.js?v=6"></script>
-  <script src="js/engine.js?v=6"></script>
-  <script src="js/ui.js?v=6"></script>
+  <script src="js/config.js?v=7"></script>
+  <script src="js/audio.js?v=7"></script>
+  <script src="js/firebase-sync.js?v=7"></script>
+  <script src="js/engine.js?v=7"></script>
+  <script src="js/ui.js?v=7"></script>
 </body>
 </html>

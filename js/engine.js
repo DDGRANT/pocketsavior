@@ -83,6 +83,7 @@ window.XJY.Engine = (function () {
       isAI: !!s.isAI,
       cash: Number(startCash) || 25000,
       pos: 0,
+      branchDir: null,
       inJail: false,
       jailTurns: 0,
       jailCards: 0,
@@ -115,11 +116,11 @@ window.XJY.Engine = (function () {
       winnerId: null,
       lastMove: null,
       lastEvent: null,
-      lastTicker: "开盘大吉！新增 2 条支路（共 48 格）与个人技能，请首位大佬掷骰子！",
+      lastTicker: "开盘大吉！新增十字中轴支路（共 57 格）与个人技能，请首位大佬掷骰子！",
       logs: []
     };
 
-    addLog(`🏛️ 《许家印模拟器》V4 正式开盘！共 ${players.length} 位大佬入场，初始资金 ¥${startCash.toLocaleString()}，包含 2 条支路（48格）与个人技能系统。`, "good");
+    addLog(`🏛️ 《许家印模拟器》V4 正式开盘！共 ${players.length} 位大佬入场，初始资金 ¥${startCash.toLocaleString()}，包含十字中轴支路（57格）与个人技能系统。`, "good");
     notify(mode === "online");
     return state;
   }
@@ -531,8 +532,12 @@ window.XJY.Engine = (function () {
         return;
       }
 
-      const next = getNextTileId(cur, choiceForCur || "main");
+      if (FORKS[cur] && choiceForCur === "branch") {
+        p.branchDir = FORKS[cur].branchDir;
+      }
+      const next = getNextTileId(cur, choiceForCur || "main", p.branchDir);
       choiceForCur = null;
+      if (next < 40) p.branchDir = null;
       if (cur === 39 && next === 0) passedGo = true;
       cur = next;
       path.push(cur);
@@ -590,6 +595,7 @@ window.XJY.Engine = (function () {
       guard += 1;
     }
     p.pos = targetTileId;
+    if (targetTileId < 40) p.branchDir = null;
     if (passedGo) {
       const goBonus = p.skillId === "bailout_master" ? 2800 : 2000;
       p.cash += goBonus;
@@ -609,6 +615,7 @@ window.XJY.Engine = (function () {
 
   function sendToJail(p, reason) {
     p.pos = 10;
+    p.branchDir = null;
     p.inJail = true;
     p.jailTurns = 0;
     state.doublesCount = 0;
@@ -619,6 +626,12 @@ window.XJY.Engine = (function () {
   function resolveLanding(p, tile, diceSum) {
     if (tile.type === "go") {
       addLog(`🏦 ${p.name} 停留在【银行放贷】。`);
+      return;
+    }
+    if (tile.type === "hub") {
+      p.cash += 500;
+      Audio.cash();
+      addLog(`🏛️ ${p.name} 停留在【中央金融枢纽】，领取十字过境分红 ¥500！`, "good");
       return;
     }
     if (tile.type === "jail") {
@@ -796,7 +809,8 @@ window.XJY.Engine = (function () {
         const path = [p.pos];
         let cur = p.pos;
         for (let i = 0; i < card.steps; i++) {
-          cur = getPrevTileId(cur);
+          cur = getPrevTileId(cur, p.branchDir);
+          if (cur < 40) p.branchDir = null;
           path.push(cur);
         }
         p.pos = cur;

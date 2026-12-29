@@ -686,9 +686,10 @@
       const pos = getTileGridPos(tile.id);
       const el = document.createElement("div");
       const isCorner = tile.id < 40 && tile.id % 10 === 0;
-      const isBranch = !!tile.branch;
+      const isBranch = tile.branch === 1 || tile.branch === 2;
+      const isHub = tile.type === "hub";
       const isFork = !!tile.fork;
-      el.className = "tile" + (isCorner ? " corner" : "") + (isBranch ? " branch-tile" : "") + (isFork ? " fork-tile" : "");
+      el.className = "tile" + (isCorner ? " corner" : "") + (isBranch ? " branch-tile" : "") + (isHub ? " hub-tile" : "") + (isFork ? " fork-tile" : "");
       el.dataset.tileId = tile.id;
       el.style.gridRow = pos.row;
       el.style.gridColumn = pos.col;
@@ -706,7 +707,7 @@
         el.innerHTML = `
           <div class="tile-icon">${tile.icon}</div>
           <div class="tile-name">${tile.name}</div>
-          <div class="tile-status-row" data-status="${tile.id}"></div>
+          <div class="tile-status-row" data-status="${tile.id}">${isFork ? '<span class="tile-badge fork">⇄分叉</span>' : ''}</div>
           <div class="tile-price">¥${tile.price}</div>
           <div class="owner-strip" data-owner="${tile.id}"></div>
           <div class="token-layer" data-tokens="${tile.id}"></div>
@@ -1130,7 +1131,7 @@
 
     if (state.phase === "auction" && state.auction) {
       const auc = state.auction;
-      const tile = BOARD_TILES[auc.tileId];
+      const tile = Engine.getTileById(auc.tileId);
       const bidder = Engine.getPlayer(auc.turnOrder[auc.bidderIndex]);
       const highest = auc.highestBidderId ? Engine.getPlayer(auc.highestBidderId) : null;
       const canBid = Engine.canControlPlayer(bidder);
@@ -1234,7 +1235,7 @@
   }
 
   function showTileDeedModal(tileId) {
-    const tile = BOARD_TILES[tileId];
+    const tile = Engine.getTileById(tileId);
     if (!tile) return;
     // 正在进行拍地或拍卖决策时，不覆盖关键决策弹窗
     if (activeFloatKind === "buy" || activeFloatKind === "auction") return;

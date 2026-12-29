@@ -1412,3 +1412,98 @@ input[type="color"] {
   gap: 4px;
   cursor: help;
 }
+
+/* ==================== V7: 十字中轴支路 & 四象限控制台 ==================== */
+.board-quad {
+  background: radial-gradient(circle at center, #1b2234 0%, #0d111a 88%);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  border-radius: 8px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 6px;
+  overflow: hidden;
+}
+
+.board-quad-tl { grid-column: 2 / 6;  grid-row: 2 / 6; }
+.board-quad-tr { grid-column: 7 / 11; grid-row: 2 / 6; }
+.board-quad-bl { grid-column: 2 / 6;  grid-row: 7 / 11; align-items: flex-start; text-align: left; padding: 10px 12px; }
+.board-quad-br { grid-column: 7 / 11; grid-row: 7 / 11; padding: 10px 12px; }
+
+.board-quad .center-title h2 {
+  font-size: clamp(0.95rem, 1.35vw, 1.3rem);
+  letter-spacing: 1px;
+}
+
+.board-quad .center-title .emblem {
+  font-size: 1.7rem;
+}
+
+.board-quad #active-player-banner {
+  font-size: clamp(0.75rem, 0.92vw, 0.9rem);
+  margin-top: 2px;
+}
+
+.board-quad .quote-text {
+  font-size: 0.7rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.board-quad .pool-pill {
+  font-size: 0.74rem;
+  padding: 3px 10px;
+}
+
+.board-quad .dice-stage {
+  gap: 10px;
+  margin: 2px 0;
+}
+
+.board-quad .die {
+  width: clamp(40px, 4vw, 52px);
+  height: clamp(40px, 4vw, 52px);
+  font-size: clamp(1.9rem, 2.6vw, 2.4rem);
+}
+
+.board-quad .btn-lg {
+  padding: 7px 14px;
+  font-size: 0.85rem;
+}
+
+.quad-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--gold-bright);
+  margin-bottom: 2px;
+}
+
+.quad-desc {
+  font-size: clamp(0.65rem, 0.76vw, 0.76rem);
+  color: #cbd5e1;
+  line-height: 1.35;
+}
+
+.quad-ticker {
+  white-space: normal !important;
+  text-overflow: clip !important;
+  overflow-y: auto !important;
+  max-height: 100%;
+  width: 100%;
+  text-align: left;
+  line-height: 1.45;
+  font-size: 0.76rem;
+}
+
+.tile.hub-tile {
+  background: linear-gradient(135deg, #2d2515, #18130a);
+  border: 1.5px solid var(--gold-bright);
+  box-shadow: inset 0 0 10px rgba(245, 215, 127, 0.25);
+  align-items: center;
+  justify-content: center;
+}

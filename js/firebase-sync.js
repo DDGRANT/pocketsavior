@@ -119,7 +119,7 @@ window.XJY.Online = (function () {
     listeners.push({ ref: chatRef, event: "value", fn: onChat });
   }
 
-  async function createRoom({ nickname, avatar, color, maxPlayers, startCash }) {
+  async function createRoom({ nickname, avatar, color, skillId, maxPlayers, startCash }) {
     if (!ready) throw new Error("请先配置 Firebase 联机节点");
     const code = genRoomCode();
     const roomData = {
@@ -136,6 +136,7 @@ window.XJY.Online = (function () {
           name: nickname || "许家印",
           avatar: avatar || "👑",
           color: color || "#e63946",
+          skillId: skillId || "leverage",
           quote: "房主坐镇，欢迎各位大佬！",
           isAI: false,
           joinedAt: Date.now()
@@ -149,7 +150,7 @@ window.XJY.Online = (function () {
     return code;
   }
 
-  async function joinRoom(code, { nickname, avatar, color }) {
+  async function joinRoom(code, { nickname, avatar, color, skillId }) {
     if (!ready) throw new Error("请先配置 Firebase 联机节点");
     const cleanCode = (code || "").trim().toUpperCase();
     if (!cleanCode) throw new Error("请输入房间号");
@@ -167,6 +168,7 @@ window.XJY.Online = (function () {
       name: nickname || "地产大佬",
       avatar: avatar || "💼",
       color: color || "#d4af37",
+      skillId: skillId || "leverage",
       quote: "携巨资入场拿地！",
       isAI: false,
       joinedAt: Date.now()
@@ -186,10 +188,16 @@ window.XJY.Online = (function () {
       name: preset.name,
       avatar: preset.avatar,
       color: preset.color,
+      skillId: preset.skillId || "leverage",
       quote: preset.quote || "高杠杆扩张中...",
       isAI: true,
       joinedAt: Date.now()
     });
+  }
+
+  async function updateSeat(seatId, updates) {
+    if (!ready || !roomCode || !seatId) return;
+    await db.ref(`xjy_rooms/${roomCode}/seats/${seatId}`).update(updates);
   }
 
   async function removeSeat(seatId) {
@@ -253,6 +261,7 @@ window.XJY.Online = (function () {
     createRoom,
     joinRoom,
     addAISeat,
+    updateSeat,
     removeSeat,
     startOnlineGame,
     pushGameState,
