@@ -369,7 +369,7 @@
         <select class="seat-skill-select" data-skill="${idx}" data-skill-tip="${seat.skillId || "leverage"}" title="${escapeHtml(formatSkillTooltipText(SKILLS[seat.skillId || "leverage"]))}">
           ${Object.values(SKILLS).map((sk) => `<option value="${sk.id}" title="${escapeHtml(sk.desc)}" ${sk.id === (seat.skillId || "leverage") ? "selected" : ""}>${sk.icon} ${sk.name}（${sk.type === "active" ? "主动" : "被动"}）</option>`).join("")}
         </select>
-        <div class="seat-quote">“${seat.quote || "高歌猛进，拿地称王！"}”</div>
+        <!-- 语录悬停查看 -->
       `;
       container.appendChild(card);
     });
@@ -677,6 +677,12 @@
     };
   });
 
+  function shortTileName(name) {
+    const s = String(name || "");
+    if (s.includes("·")) return s.split("·")[0];
+    return s.length > 5 ? s.slice(0, 5) : s;
+  }
+
   // ==================== 棋盘构建 ====================
   function buildBoardDOM() {
     const grid = $("board-grid");
@@ -697,7 +703,7 @@
       if (tile.type === "property") {
         el.innerHTML = `
           <div class="tile-color-bar" style="background:${GROUP_COLORS[tile.group]}" data-houses="${tile.id}"></div>
-          <div class="tile-name">${tile.name}</div>
+          <div class="tile-name" title="${escapeHtml(tile.name)}">${escapeHtml(shortTileName(tile.name))}</div>
           <div class="tile-status-row" data-status="${tile.id}">${isFork ? '<span class="tile-badge fork">⇄分叉</span>' : ''}</div>
           <div class="tile-price">¥${tile.price}</div>
           <div class="owner-strip" data-owner="${tile.id}"></div>
@@ -706,7 +712,7 @@
       } else if (tile.type === "infra" || tile.type === "finance") {
         el.innerHTML = `
           <div class="tile-icon">${tile.icon}</div>
-          <div class="tile-name">${tile.name}</div>
+          <div class="tile-name" title="${escapeHtml(tile.name)}">${escapeHtml(shortTileName(tile.name))}</div>
           <div class="tile-status-row" data-status="${tile.id}">${isFork ? '<span class="tile-badge fork">⇄分叉</span>' : ''}</div>
           <div class="tile-price">¥${tile.price}</div>
           <div class="owner-strip" data-owner="${tile.id}"></div>
@@ -715,7 +721,7 @@
       } else {
         el.innerHTML = `
           <div class="tile-icon">${tile.icon || ""}</div>
-          <div class="tile-name">${tile.name}</div>
+          <div class="tile-name" title="${escapeHtml(tile.name)}">${escapeHtml(shortTileName(tile.name))}</div>
           ${tile.amount ? `<div class="tile-price">-¥${tile.amount}</div>` : ""}
           <div class="token-layer" data-tokens="${tile.id}"></div>
         `;
@@ -830,7 +836,7 @@
 
     if (cur) {
       $("active-player-banner").innerHTML = `当前回合：<span style="color:${cur.color}">${cur.avatar} ${cur.name}</span>${cur.isAI ? " (AI思考中...)" : ""}`;
-      $("active-quote").textContent = `“${cur.quote}”`;
+      if ($("active-quote")) $("active-quote").textContent = "";
     }
 
     // 渲染左侧财阀资产榜
@@ -923,7 +929,7 @@
       skillBox.dataset.skillTip = sk.id;
       skillBox.title = formatSkillTooltipText(sk);
       $("active-skill-name").textContent = `${sk.icon} ${sk.name}`;
-      $("active-skill-desc").textContent = sk.desc;
+      if ($("active-skill-desc")) $("active-skill-desc").textContent = sk.desc;
       const cdEl = $("active-skill-cd");
       const btnSkill = $("btn-use-skill");
       if (sk.type === "passive") {
@@ -1276,7 +1282,7 @@
                 <strong>${t.name}</strong> <span class="muted">(${status})</span>
               </div>
               <div class="asset-btns">
-                ${t.type === "property" ? `<button class="btn btn-sm btn-gold" data-act="build" data-id="${t.id}" ${canBuild ? "" : "disabled"}>+建楼 ¥${t.houseCost}</button>` : ""}
+                ${t.type === "property" ? `<button class="btn btn-sm btn-gold" data-act="build" data-id="${t.id}" ${canBuild ? "" : "disabled"}>+建楼 ¥${Engine.getBuildCost(targetPlayer, t)}</button>` : ""}
                 ${t.type === "property" ? `<button class="btn btn-sm btn-ghost" data-act="sell" data-id="${t.id}" ${canSell ? "" : "disabled"}>-拆楼 +¥${Math.floor(t.houseCost * 0.5)}</button>` : ""}
                 ${!ts.mortgaged
                   ? `<button class="btn btn-sm btn-danger" data-act="mort" data-id="${t.id}" ${canMort ? "" : "disabled"}>抵押 +¥${Math.floor(t.price * (targetPlayer.skillId === "mortgage_pro" ? 0.65 : 0.5))}</button>`

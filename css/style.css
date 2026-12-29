@@ -1507,3 +1507,358 @@ input[type="color"] {
   align-items: center;
   justify-content: center;
 }
+/* =========================================================
+   V9 美术风格升级：现代投行浅色桌游风（温润米白 + 森林墨绿 + 典雅古铜）
+   ========================================================= */
+:root {
+  --bg-obsidian: #efeae0;
+  --bg-panel: #ffffff;
+  --bg-panel-2: #f8f6f1;
+  --bg-tile: #fcfbf7;
+  --border-gold: rgba(31, 78, 61, 0.28);
+  --border-subtle: rgba(30, 41, 59, 0.12);
+  --gold: #1f4e3d;
+  --gold-bright: #b07d24;
+  --crimson: #c23b3b;
+  --crimson-hover: #a82d2d;
+  --emerald: #0f766e;
+  --text-main: #1e293b;
+  --text-muted: #64748b;
+  --shadow-gold: 0 8px 24px rgba(30, 41, 59, 0.08);
+}
+
+body {
+  background:
+    radial-gradient(circle at 15% 10%, rgba(31, 78, 61, 0.07), transparent 42%),
+    radial-gradient(circle at 85% 90%, rgba(176, 125, 36, 0.09), transparent 40%),
+    #efeae0;
+  color: var(--text-main);
+}
+
+.topbar {
+  background: rgba(255, 255, 255, 0.92);
+  border-bottom: 1.5px solid rgba(31, 78, 61, 0.2);
+  box-shadow: 0 2px 12px rgba(15, 23, 42, 0.05);
+}
+
+.brand-badge {
+  background: linear-gradient(135deg, #1f4e3d, #2d6a54);
+  color: #f8e5b5;
+  box-shadow: 0 4px 12px rgba(31, 78, 61, 0.25);
+}
+
+.brand h1,
+.center-title h2 {
+  background: linear-gradient(90deg, #1f4e3d, #9a6b1b);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.card {
+  background: #ffffff;
+  border: 1px solid rgba(30, 41, 59, 0.14);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+}
+
+.subcard {
+  background: #f8f6f1;
+  border: 1px solid rgba(30, 41, 59, 0.1);
+}
+
+.hero-banner {
+  background: linear-gradient(135deg, #1f4e3d, #163a2d);
+  color: #f8fafc;
+  border: none;
+  box-shadow: 0 12px 28px rgba(31, 78, 61, 0.22);
+}
+
+.hero-banner .tag-pill {
+  color: #f5d77f;
+  border-color: rgba(245, 215, 127, 0.5);
+  background: rgba(245, 215, 127, 0.12);
+}
+
+.hero-banner .hero-text p {
+  color: rgba(241, 245, 249, 0.85);
+}
+
+.mode-tabs {
+  background: rgba(255, 255, 255, 0.14);
+  border-color: rgba(255, 255, 255, 0.22);
+}
+
+.tab-btn {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.tab-btn.active {
+  background: #ffffff;
+  color: #1f4e3d;
+}
+
+.btn {
+  color: #1e293b;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #c23b3b, #9e2a2a);
+  color: #ffffff;
+  border-color: transparent;
+  box-shadow: 0 4px 12px rgba(194, 59, 59, 0.25);
+}
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #d14545, #a82d2d);
+}
+
+.btn-gold {
+  background: linear-gradient(135deg, #1f4e3d, #2d6a54);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(31, 78, 61, 0.22);
+}
+.btn-gold:hover:not(:disabled) {
+  background: linear-gradient(135deg, #27624c, #347a60);
+}
+
+.btn-ghost {
+  background: #f1f5f9;
+  border-color: #cbd5e1;
+  color: #1e293b;
+}
+.btn-ghost:hover:not(:disabled) {
+  background: #e2e8f0;
+  border-color: #1f4e3d;
+}
+
+.btn-danger {
+  background: #fee2e2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+.btn-danger:hover:not(:disabled) {
+  background: #fecaca;
+}
+
+input[type="text"], input[type="number"], select, textarea {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
+}
+
+.seat-card {
+  background: #f8f6f1;
+  border: 1px solid #e2ddd2;
+}
+
+.badge {
+  background: rgba(31, 78, 61, 0.1);
+  color: #1f4e3d;
+  border-color: rgba(31, 78, 61, 0.28);
+}
+
+.roster-item {
+  background: #f8f6f1;
+  border: 1px solid #e2ddd2;
+}
+.roster-item.active {
+  background: #ecfdf5;
+  border-color: #1f4e3d;
+  box-shadow: 0 0 0 2px rgba(31, 78, 61, 0.15);
+}
+
+.roster-cash { color: #0f766e; }
+
+.debt-banner {
+  background: #fef2f2;
+  border-color: #dc2626;
+  color: #7f1d1d;
+}
+
+.skill-box {
+  background: #f8f6f1;
+  border: 1px solid rgba(31, 78, 61, 0.28);
+}
+.skill-box-head { color: #1f4e3d; }
+
+/* 棋盘整体浅色桌游质感 */
+.board-grid {
+  background: #d8d1c2;
+  border: 2.5px solid #1f4e3d;
+  box-shadow: 0 14px 36px rgba(15, 23, 42, 0.16);
+  gap: 2.5px;
+  padding: 4px;
+}
+
+.tile {
+  background: #fcfbf7;
+  border: 1px solid rgba(30, 41, 59, 0.14);
+  color: #1e293b;
+}
+
+.tile:hover {
+  border-color: #1f4e3d;
+  box-shadow: 0 2px 10px rgba(31, 78, 61, 0.2);
+}
+
+.tile-name {
+  color: #0f172a;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tile-price {
+  color: #8a5d14;
+  font-weight: 700;
+}
+
+.tile.corner {
+  background: linear-gradient(135deg, #efeae0, #e5dece);
+}
+
+.tile.branch-tile {
+  background: linear-gradient(180deg, #eff6f3, #e3efe9);
+  border-color: rgba(15, 118, 110, 0.35);
+}
+
+.tile.fork-tile {
+  border-color: #b07d24;
+  box-shadow: inset 0 0 8px rgba(176, 125, 36, 0.18);
+}
+
+.tile.hub-tile {
+  background: linear-gradient(135deg, #fef3c7, #fde68a);
+  border: 1.5px solid #b07d24;
+  box-shadow: inset 0 0 8px rgba(176, 125, 36, 0.25);
+}
+
+.tile.mortgaged {
+  opacity: 0.62;
+  background: repeating-linear-gradient(
+    -45deg,
+    #e5e7eb,
+    #e5e7eb 5px,
+    #d1d5db 5px,
+    #d1d5db 10px
+  );
+}
+
+.board-quad {
+  background: linear-gradient(180deg, #f8f6f1, #f0ece3);
+  border: 1px solid rgba(31, 78, 61, 0.22);
+  color: #1e293b;
+}
+
+.board-quad #active-player-banner { color: #0f172a; }
+.quad-title { color: #1f4e3d; }
+.quad-desc { color: #334155; }
+
+.pool-pill {
+  background: rgba(176, 125, 36, 0.14);
+  border-color: rgba(176, 125, 36, 0.45);
+  color: #7c520d;
+}
+
+.die {
+  background: linear-gradient(145deg, #ffffff, #f3efe6);
+  color: #1f4e3d;
+  box-shadow: 0 5px 14px rgba(15, 23, 42, 0.14), inset 0 0 0 2px #1f4e3d;
+}
+
+.event-ticker {
+  background: #ffffff;
+  border: 1px solid #d6d3d1;
+  color: #1f4e3d;
+}
+
+.jail-controls {
+  background: #fef2f2;
+  border-color: #fca5a5;
+  color: #991b1b;
+}
+
+.log-entry {
+  background: #f8f6f1;
+  border-left-color: #1f4e3d;
+  color: #1e293b;
+}
+.log-entry.warn { border-left-color: #c23b3b; }
+.log-entry.good { border-left-color: #0f766e; }
+
+.chat-msg {
+  background: #f1f5f9;
+  color: #1e293b;
+}
+
+.emoji-btn {
+  background: #f8f6f1;
+  border-color: #cbd5e1;
+}
+
+.modal-box,
+.floating-modal {
+  background: #ffffff;
+  border: 1.5px solid #1f4e3d;
+  color: #1e293b;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.24);
+}
+
+.modal-header,
+.floating-header {
+  background: #f0ece3;
+  border-bottom: 1px solid #d8d1c2;
+}
+
+.modal-header h3,
+.floating-header h3 { color: #1f4e3d; }
+
+.modal-close,
+.modal-mini-btn {
+  color: #475569;
+  background: #ffffff;
+  border-color: #cbd5e1;
+}
+
+.deed-table td:last-child { color: #1f4e3d; }
+.asset-row { background: #f8f6f1; border-color: #e2ddd2; }
+.trade-prop-list { background: #f1f5f9; }
+
+.event-card-box {
+  background: #fef9c3;
+  border-color: #b07d24;
+  color: #422006;
+}
+
+.flip-card-front {
+  background: linear-gradient(145deg, #1f4e3d, #163a2d);
+  border-color: #b07d24;
+  color: #f8e5b5;
+}
+
+.flip-card-back {
+  background: #fffbeb;
+  border-color: #b07d24;
+  color: #1e293b;
+}
+
+.skill-tooltip {
+  background: rgba(255, 255, 255, 0.98);
+  border: 1.5px solid #1f4e3d;
+  color: #1e293b;
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.18);
+}
+
+.skill-tooltip-title { color: #1f4e3d; }
+.skill-tooltip-type {
+  background: rgba(31, 78, 61, 0.1);
+  border-color: rgba(31, 78, 61, 0.3);
+  color: #1f4e3d;
+}
+.skill-tooltip-desc { color: #334155; }
+
+.roster-skill-tag {
+  background: rgba(31, 78, 61, 0.1);
+  border-color: rgba(31, 78, 61, 0.3);
+  color: #1f4e3d;
+}
+.room-skill-line { color: #1f4e3d; }

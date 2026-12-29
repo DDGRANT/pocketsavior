@@ -260,7 +260,7 @@ window.XJY.BOARD_TILES = [
   { id: 22, name: "政策风向",     type: "policy",   icon: "📜" },
   { id: 23, name: "南京·河西",    type: "property", group: "red",       price: 2200, houseCost: 1500, rents: [150, 700, 1900, 5200, 6600, 8000] },
   { id: 24, name: "苏州·金鸡湖",  type: "property", group: "red",       price: 2400, houseCost: 1500, rents: [170, 780, 2200, 5600, 7000, 8400] },
-  { id: 25, name: "高铁新城枢纽", type: "infra",    group: "infra",     icon: "🚄", price: 2000, fork: true, forkLabel: "中轴竖线南下" },
+  { id: 25, name: "高铁新城枢纽", type: "infra",    group: "infra",     icon: "🚄", price: 2000 },
   { id: 26, name: "杭州·钱江",    type: "property", group: "yellow",    price: 2600, houseCost: 1500, rents: [180, 850, 2400, 6000, 7400, 8800] },
   { id: 27, name: "天津·海河",    type: "property", group: "yellow",    price: 2600, houseCost: 1500, rents: [180, 850, 2400, 6000, 7400, 8800] },
   { id: 28, name: "商票供应链",   type: "finance",  group: "finance",   icon: "📑", price: 1500 },
@@ -271,7 +271,7 @@ window.XJY.BOARD_TILES = [
   { id: 32, name: "深圳·深圳湾",  type: "property", group: "green",     price: 3000, houseCost: 2000, rents: [210, 980, 2800, 6800, 8200, 9600] },
   { id: 33, name: "市场风云",     type: "market",   icon: "📈" },
   { id: 34, name: "香港·太平山",  type: "property", group: "green",     price: 3200, houseCost: 2000, rents: [230, 1100, 3100, 7200, 8800, 10500] },
-  { id: 35, name: "海南·海花岛",  type: "infra",    group: "infra",     icon: "🏝️", price: 2000, fork: true, forkLabel: "中轴横线西行" },
+  { id: 35, name: "海南·海花岛",  type: "infra",    group: "infra",     icon: "🏝️", price: 2000 },
   { id: 36, name: "政策风向",     type: "policy",   icon: "📜" },
   { id: 37, name: "上海·陆家嘴",  type: "property", group: "darkblue",  price: 3500, houseCost: 2000, rents: [260, 1250, 3500, 7800, 9500, 11500] },
   { id: 38, name: "房产税试点",   type: "tax",      icon: "🏛️", amount: 1000 },
@@ -303,12 +303,10 @@ window.XJY.BOARD_TILES = [
   { id: 56, name: "太原·龙城",    type: "property", group: "violet",    price: 1800, houseCost: 1000, rents: [130, 560, 1600, 4400, 5900, 7400], branch: 2 }
 ];
 
-// 4 个交通枢纽分叉口配置（奇数继续外环主路，偶数拐入中轴十字支路）
+// 单向顺时针分叉口配置（仅保留 5→25、15→35 两条顺时针前进支路，25/35 为汇出点，确保每人完整顺时针绕圈）
 window.XJY.FORKS = {
-  5:  { mainNext: 6,  branchNext: 49, branchDir: "north", branchName: "纵向中轴（无锡→南昌→济南→高铁新城）" },
-  15: { mainNext: 16, branchNext: 40, branchDir: "east",  branchName: "横向中轴（东莞→佛山→合肥→海花岛）" },
-  25: { mainNext: 26, branchNext: 56, branchDir: "south", branchName: "纵向中轴（太原→济南→南昌→恒大足球）" },
-  35: { mainNext: 36, branchNext: 48, branchDir: "west",  branchName: "横向中轴（宁波→合肥→佛山→万达文旅）" }
+  5:  { mainNext: 6,  branchNext: 49, branchDir: "north", branchName: "纵向中轴（无锡→南昌→济南→汇入高铁新城）" },
+  15: { mainNext: 16, branchNext: 40, branchDir: "east",  branchName: "横向中轴（东莞→佛山→合肥→汇入海花岛）" }
 };
 
 // 图结构：获取下一格 ID（支持十字支路双向直行穿过中心 44）
@@ -380,6 +378,7 @@ window.XJY.getPrevTileId = function (tileId, branchDir) {
     if (tileId === 52) return 44;
     if (tileId >= 49 && tileId <= 51) return tileId + 1;
   }
+  if (tileId === 44) return 43;
   return 0;
 };
 

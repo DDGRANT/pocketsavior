@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>许家印模拟器 · 中国地产大亨风云录</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👑</text></svg>" />
-  <link rel="stylesheet" href="css/style.css?v=8" />
+  <link rel="stylesheet" href="css/style.css?v=10" />
   <!-- Firebase Compat SDK (用于在线联机，离线单机不影响运行) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -32,9 +32,9 @@
   <main id="lobby-view" class="lobby-container">
     <section class="hero-banner">
       <div class="hero-text">
-        <div class="tag-pill">黑金财阀策略版 · 11×11 经典 40 格</div>
+        <div class="tag-pill">现代财阀桌游版 · 十字中轴 57 格</div>
         <h2>拿地、加杠杆、建地标，还是资金链断裂？</h2>
-        <p>支持 2-8 名地产大佬同台竞技。自由自定义名字，涵盖司法拍卖、垄断建楼、资产抵押、白衣骑士并购谈判与预售监管资金池。</p>
+        <p>2-8 人单机 / 联机 · 拍地、法拍、抵押、并购与 16 种个人技能。</p>
       </div>
       <div class="mode-tabs">
         <button id="tab-local" class="tab-btn active">🏢 单机 / 本地热座</button>
@@ -47,7 +47,7 @@
       <div class="panel-header">
         <div>
           <h3>席位配置（支持 2-8 人，可自定义姓名）</h3>
-          <p class="muted">可自由切换人类玩家或 AI 托管，支持点击头像/颜色自定义</p>
+          <p class="muted">自由编辑姓名、头像、颜色与技能</p>
         </div>
         <div class="local-controls">
           <label class="inline-field">
@@ -176,7 +176,7 @@
             <span id="active-skill-name">个人技能</span>
             <span id="active-skill-cd" class="badge">就绪</span>
           </div>
-          <div id="active-skill-desc" class="skill-box-desc"></div>
+          <!-- 技能说明改为悬停气泡显示，保持界面简洁 -->
           <button id="btn-use-skill" class="btn btn-primary btn-sm full-width">⚡ 发动技能</button>
         </div>
         <div class="action-grid" style="margin-top:8px;">
@@ -231,18 +231,17 @@
 
         <!-- 左下象限：十字支路说明 -->
         <div class="board-quad board-quad-bl">
-          <div class="quad-title">⇄ 十字中轴支路说明</div>
-          <p class="quad-desc">• <strong>横向中轴</strong>：万达文旅城 ↔ 海南·海花岛</p>
-          <p class="quad-desc">• <strong>纵向中轴</strong>：恒大足球 ↔ 高铁新城</p>
-          <p class="quad-desc">• 经 4 大枢纽摇骰子：<strong>奇数主路 / 偶数支路</strong></p>
-          <p class="quad-desc">• 停留中央枢纽 🏛️ 可领 <strong>¥500</strong> 过境分红</p>
+          <div class="quad-title">⇄ 十字支路</div>
+          <p class="quad-desc">• 横轴：万达文旅 → 海花岛</p>
+          <p class="quad-desc">• 纵轴：恒大足球 → 高铁新城</p>
+          <p class="quad-desc">• 单向顺时针：奇主 / 偶支</p>
+          <p class="quad-desc">• 中心 🏛️ 停留 +¥500</p>
         </div>
 
         <!-- 右下象限：实时财经动态 -->
         <div class="board-quad board-quad-br">
-          <div class="quad-title">📢 实时盘面动态</div>
-          <div id="last-event-ticker" class="event-ticker quad-ticker">点击棋盘任意地块可查看详细地契与租金表</div>
-        </div>
+          <div class="quad-title">📢 盘面快讯</div>
+          <div id="last-event-ticker" class="event-ticker quad-ticker">点击地块查看地契详情</div>
         </div>
       </div>
     </section>
@@ -309,10 +308,10 @@
   <div id="skill-tooltip" class="skill-tooltip hidden"></div>
 
   <!-- 按依赖顺序加载模块化脚本（支持 file:// 本地打开与 GitHub Pages 静态部署） -->
-  <script src="js/config.js?v=8"></script>
-  <script src="js/audio.js?v=8"></script>
-  <script src="js/firebase-sync.js?v=8"></script>
-  <script src="js/engine.js?v=8"></script>
-  <script src="js/ui.js?v=8"></script>
+  <script src="js/config.js?v=10"></script>
+  <script src="js/audio.js?v=10"></script>
+  <script src="js/firebase-sync.js?v=10"></script>
+  <script src="js/engine.js?v=10"></script>
+  <script src="js/ui.js?v=10"></script>
 </body>
 </html>

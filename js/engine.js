@@ -120,7 +120,7 @@ window.XJY.Engine = (function () {
       logs: []
     };
 
-    addLog(`🏛️ 《许家印模拟器》V4 正式开盘！共 ${players.length} 位大佬入场，初始资金 ¥${startCash.toLocaleString()}，包含十字中轴支路（57格）与个人技能系统。`, "good");
+    addLog(`🏛️ 开盘大吉！${players.length} 位大佬入场，初始资金 ¥${startCash.toLocaleString()}（十字 57 格）。`, "good");
     notify(mode === "online");
     return state;
   }
@@ -323,6 +323,9 @@ window.XJY.Engine = (function () {
       const tmp = p.pos;
       p.pos = target.pos;
       target.pos = tmp;
+      const tmpDir = p.branchDir || null;
+      p.branchDir = target.branchDir || null;
+      target.branchDir = tmpDir;
       p.skillCooldown = sk.cooldown;
       Audio.card();
       addLog(`🔄 ${p.name} 发动技能【${sk.name}】，与 ${target.name} 互换了棋盘位置！`, "warn");
@@ -534,6 +537,9 @@ window.XJY.Engine = (function () {
 
       if (FORKS[cur] && choiceForCur === "branch") {
         p.branchDir = FORKS[cur].branchDir;
+      }
+      if (cur >= 40 && !p.branchDir) {
+        p.branchDir = (cur >= 49 && cur <= 56) ? "north" : "east";
       }
       const next = getNextTileId(cur, choiceForCur || "main", p.branchDir);
       choiceForCur = null;
@@ -774,6 +780,9 @@ window.XJY.Engine = (function () {
       const tmp = p.pos;
       p.pos = target.pos;
       target.pos = tmp;
+      const tmpDir = p.branchDir || null;
+      p.branchDir = target.branchDir || null;
+      target.branchDir = tmpDir;
       Audio.card();
       addLog(`🔄 ${p.name} 与 ${target.name} 互换了棋盘位置！`, "warn");
     }
