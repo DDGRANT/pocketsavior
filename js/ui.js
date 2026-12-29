@@ -244,8 +244,8 @@
       bodyHtml: `
         <p><strong>1. 基础目标：</strong>通过拿地、垄断同色系建楼、收取高额租金与并购谈判，让所有竞争对手资金链断裂破产，成为中国地产之王。</p>
         <p><strong>2. 司法拍卖：</strong>踩到无主地块若选择放弃拿地，将立即触发全场公开司法拍卖，价高者得。</p>
-        <p><strong>3. 均衡开发建楼：</strong>集齐同色系全部地块（且无抵押）后，可在「建楼/抵押」中加盖住宅（1-4栋）直至升级为「地标总部 🏨」。同色系楼层差不得超过 1 级。</p>
-        <p><strong>4. 抵押融资与赎回：</strong>无建筑地块可抵押获得 50% 现金救急；赎回需支付 55% 资金。</p>
+        <p><strong>3. 建楼规则：</strong>走到自家未抵押地块上即可直接加盖 <strong>1 级</strong>（无需集齐同色系）；集齐同色系后也可在「建楼/抵押」中随时均衡开发至「地标总部 🏨」。</p>
+        <p><strong>4. 抵押融资与法拍：</strong>无建筑地块可抵押获得 50%（金融魔术 65%）现金救急；赎回需支付 55% 资金。<strong>抵押超过 10 个回合未赎回将被法院强制法拍！</strong></p>
         <p><strong>5. 限制高消费：</strong>掷出对子可立即解除，或缴纳 ¥500 执行款 / 使用「白衣骑士担保函」解除；连续三次对子也会因杠杆过高进入限高。</p>
         <p><strong>6. 预售监管资金池：</strong>所有税费、罚款与限高执行款均进入监管池，踩到左上角【预售监管池】格的玩家一次性全额领走！</p>
       `,
@@ -879,7 +879,8 @@
           const badges = [];
           if (tile.fork) badges.push('<span class="tile-badge fork">⇄分叉</span>');
           if (ts.mortgaged) {
-            badges.push('<span class="tile-badge mort">抵押</span>');
+            const left = Math.max(0, 10 - (ts.mortgagedTurns || 0));
+            badges.push(`<span class="tile-badge mort" title="剩余 ${left} 回合未赎回将被法拍">押·${left}</span>`);
           } else if (ts.ownerId) {
             const owner = Engine.getPlayer(ts.ownerId);
             if (tile.type === "property" && Engine.hasMonopoly(ts.ownerId, tile.group)) {
@@ -1101,6 +1102,41 @@
       return;
     }
 
+    if (state.phase === "buildPrompt" && state.pendingBuildTileId !== null) {
+      const cur = Engine.getCurrentPlayer();
+      if (Engine.canControlPlayer(cur)) {
+        const tile = Engine.getTileById(state.pendingBuildTileId);
+        const ts = state.tilesState[tile.id];
+        const buildCost = Engine.getBuildCost(cur, tile);
+        const canAfford = cur.cash >= buildCost;
+        const nextLvText = ts.houses === 4 ? "地标总部 🏨" : `${ts.houses + 1} 栋住宅 🏠`;
+        openFloatingModal({
+          title: `🏗️ 自家扩建：${tile.name}`,
+          kind: "build",
+          closable: false,
+          bodyHtml: buildDeedHtml(tile) + `
+            <p class="muted">
+              当前现金：<strong class="gold-text">¥${cur.cash.toLocaleString()}</strong> · 每次走到自家地块可升级 <strong>1 级</strong>（至 ${nextLvText}）。
+            </p>
+          `,
+          footerButtons: [
+            {
+              text: "暂不扩建",
+              cls: "btn-ghost",
+              onClick: () => { closeFloatingModal(); Engine.declineBuildOnLandedProperty(); }
+            },
+            {
+              text: `⬆️ 扩建 1 级（¥${buildCost.toLocaleString()}${buildCost < tile.houseCost ? "·85折" : ""}）`,
+              cls: "btn-gold",
+              disabled: !canAfford,
+              onClick: () => { closeFloatingModal(); Engine.buildOnLandedProperty(); }
+            }
+          ]
+        });
+        return;
+      }
+    }
+
     if (state.phase === "buyPrompt" && state.pendingPurchaseTileId !== null) {
       const cur = Engine.getCurrentPlayer();
       if (Engine.canControlPlayer(cur)) {
@@ -1144,7 +1180,7 @@
       const minBid = auc.highestBidderId ? auc.currentBid + 100 : auc.currentBid;
 
       openFloatingModal({
-        title: `🔨 司法拍卖：${tile.name}`,
+        title: `${auc.isForeclosure ? "⚖️ 逾期法拍" : "🔨 司法拍卖"}：${tile.name}`,
         kind: "auction",
         closable: false,
         bodyHtml: `
@@ -1182,7 +1218,7 @@
     }
 
     // 如果之前是购买或拍卖浮窗，但阶段已切走，则关闭
-    if (["buy", "auction", "fork", "eventPick", "eventTarget"].includes(activeFloatKind)) {
+    if (["buy", "build", "auction", "fork", "eventPick", "eventTarget"].includes(activeFloatKind)) {
       closeFloatingModal();
     }
   }
@@ -1208,7 +1244,7 @@
             <tr><td>3 栋住宅 🏠🏠🏠</td><td>¥${tile.rents[3].toLocaleString()}</td></tr>
             <tr><td>4 栋住宅 🏠🏠🏠🏠</td><td>¥${tile.rents[4].toLocaleString()}</td></tr>
             <tr><td>地标总部 🏨</td><td>¥${tile.rents[5].toLocaleString()}</td></tr>
-            <tr><td>抵押融资 / 赎回</td><td>¥${Math.floor(tile.price * 0.5)} / ¥${Math.floor(tile.price * 0.55)}</td></tr>
+            <tr><td>抵押融资 / 赎回</td><td>¥${Math.floor(tile.price * 0.5)} / ¥${Math.floor(tile.price * 0.55)}</td></tr>${ts && ts.mortgaged ? `<tr><td>法拍倒计时</td><td style="color:#dc2626">剩余 ${Math.max(0, 10 - (ts.mortgagedTurns || 0))} 回合</td></tr>` : ""}
           </table>
         </div>
       `;
@@ -1244,7 +1280,7 @@
     const tile = Engine.getTileById(tileId);
     if (!tile) return;
     // 正在进行拍地或拍卖决策时，不覆盖关键决策弹窗
-    if (activeFloatKind === "buy" || activeFloatKind === "auction") return;
+    if (activeFloatKind === "buy" || activeFloatKind === "build" || activeFloatKind === "auction") return;
     openFloatingModal({
       title: `📄 地块档案 · ${tile.name}`,
       kind: "deed",
@@ -1273,7 +1309,7 @@
           const canMort = Engine.canMortgage(targetPlayer.id, t.id);
           const canUnmort = Engine.canUnmortgage(targetPlayer.id, t.id);
           const status = ts.mortgaged
-            ? "🔒 已抵押"
+            ? `🔒 已抵押（剩${Math.max(0, 10 - (ts.mortgagedTurns || 0))}回合法拍）`
             : ts.houses === 5 ? "🏨 地标总部" : ts.houses > 0 ? "🏠".repeat(ts.houses) : "空地";
 
           return `

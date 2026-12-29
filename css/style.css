@@ -1862,3 +1862,276 @@ input[type="text"], input[type="number"], select, textarea {
   color: #1f4e3d;
 }
 .room-skill-line { color: #1f4e3d; }
+/* =========================================================
+   V11 现代化视觉精修：极简现代 SaaS 浅色桌游风（Slate / Indigo / Emerald）
+   ========================================================= */
+:root {
+  --bg-obsidian: #f3f5f9;
+  --bg-panel: #ffffff;
+  --bg-panel-2: #f8fafc;
+  --bg-tile: #ffffff;
+  --border-gold: rgba(79, 70, 229, 0.2);
+  --border-subtle: rgba(15, 23, 42, 0.08);
+  --gold: #4f46e5;
+  --gold-bright: #4338ca;
+  --crimson: #e11d48;
+  --crimson-hover: #be123c;
+  --emerald: #059669;
+  --text-main: #0f172a;
+  --text-muted: #64748b;
+  --shadow-gold: 0 10px 30px rgba(15, 23, 42, 0.06);
+}
+
+body {
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background:
+    radial-gradient(circle at 0% 0%, rgba(99, 102, 241, 0.09), transparent 40%),
+    radial-gradient(circle at 100% 100%, rgba(16, 185, 129, 0.08), transparent 40%),
+    #f3f5f9;
+  color: var(--text-main);
+  letter-spacing: -0.01em;
+}
+
+.topbar {
+  background: rgba(255, 255, 255, 0.82);
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(14px);
+  box-shadow: 0 1px 8px rgba(15, 23, 42, 0.04);
+}
+
+.brand-badge {
+  background: linear-gradient(135deg, #4f46e5, #6366f1);
+  color: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.28);
+}
+
+.brand h1,
+.center-title h2 {
+  background: linear-gradient(90deg, #0f172a, #4f46e5);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.hero-banner {
+  background: linear-gradient(135deg, #0f172a 0%, #1e293b 55%, #312e81 100%);
+  border-radius: 20px;
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.16);
+}
+
+.hero-banner .tag-pill {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.24);
+  color: #e0e7ff;
+}
+
+.tab-btn.active {
+  background: #ffffff;
+  color: #0f172a;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+}
+
+.card {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 16px;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.045);
+}
+
+.subcard,
+.seat-card,
+.roster-item,
+.skill-box,
+.asset-row,
+.log-entry {
+  background: #f8fafc;
+  border: 1px solid rgba(15, 23, 42, 0.07);
+  border-radius: 12px;
+}
+
+.roster-item.active {
+  background: #eef2ff;
+  border-color: #6366f1;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.12);
+}
+
+.roster-cash { color: #059669; }
+
+.badge {
+  background: #eef2ff;
+  color: #4338ca;
+  border: 1px solid rgba(79, 70, 229, 0.2);
+}
+
+.btn {
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.btn-primary {
+  background: linear-gradient(135deg, #e11d48, #be123c);
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(225, 29, 72, 0.24);
+}
+.btn-primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, #f43f5e, #e11d48);
+}
+
+.btn-gold {
+  background: linear-gradient(135deg, #4f46e5, #4338ca);
+  color: #ffffff;
+  box-shadow: 0 6px 16px rgba(79, 70, 229, 0.24);
+}
+.btn-gold:hover:not(:disabled) {
+  background: linear-gradient(135deg, #6366f1, #4f46e5);
+}
+
+.btn-ghost {
+  background: #f1f5f9;
+  border: 1px solid rgba(15, 23, 42, 0.1);
+  color: #0f172a;
+}
+.btn-ghost:hover:not(:disabled) {
+  background: #e2e8f0;
+  border-color: #6366f1;
+}
+
+/* 现代扁平棋盘 */
+.board-grid {
+  background: #e2e8f0;
+  border: 1px solid rgba(15, 23, 42, 0.14);
+  border-radius: 18px;
+  padding: 6px;
+  gap: 3px;
+  box-shadow: 0 18px 46px rgba(15, 23, 42, 0.1);
+}
+
+.tile {
+  background: #ffffff;
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 7px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.tile:hover {
+  border-color: #6366f1;
+  transform: translateY(-1px);
+  box-shadow: 0 6px 14px rgba(79, 70, 229, 0.16);
+}
+
+.tile.corner {
+  background: linear-gradient(145deg, #f8fafc, #eef2ff);
+}
+
+.tile.branch-tile {
+  background: linear-gradient(180deg, #f0fdf4, #ecfdf5);
+  border-color: rgba(16, 185, 129, 0.35);
+}
+
+.tile.fork-tile {
+  border-color: #6366f1;
+  box-shadow: inset 0 0 0 1px rgba(99, 102, 241, 0.3);
+}
+
+.tile.hub-tile {
+  background: linear-gradient(135deg, #eef2ff, #e0e7ff);
+  border: 1.5px solid #4f46e5;
+  box-shadow: inset 0 0 12px rgba(79, 70, 229, 0.12);
+}
+
+.tile.mortgaged {
+  background: repeating-linear-gradient(
+    -45deg,
+    #f1f5f9,
+    #f1f5f9 5px,
+    #e2e8f0 5px,
+    #e2e8f0 10px
+  );
+  opacity: 0.78;
+}
+
+.tile-badge.mort {
+  background: #e11d48;
+  color: #ffffff;
+}
+.tile-badge.mono {
+  background: #f59e0b;
+  color: #ffffff;
+}
+.tile-badge.fork {
+  background: #4f46e5;
+  color: #ffffff;
+}
+
+.tile-price {
+  color: #4f46e5;
+}
+
+.board-quad {
+  background: rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(15, 23, 42, 0.08);
+  border-radius: 12px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+}
+
+.quad-title { color: #0f172a; }
+.quad-desc { color: #475569; }
+.skill-box-head { color: #312e81; }
+
+.pool-pill {
+  background: #fef3c7;
+  border-color: #fcd34d;
+  color: #92400e;
+}
+
+.die {
+  background: #ffffff;
+  color: #312e81;
+  border-radius: 14px;
+  box-shadow: 0 8px 18px rgba(15, 23, 42, 0.1), inset 0 0 0 2px #6366f1;
+}
+
+.modal-box,
+.floating-modal {
+  border-radius: 16px;
+  border: 1px solid rgba(79, 70, 229, 0.3);
+  box-shadow: 0 24px 60px rgba(15, 23, 42, 0.18);
+}
+
+.modal-header,
+.floating-header {
+  background: #f8fafc;
+  border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+}
+
+.modal-header h3,
+.floating-header h3 { color: #0f172a; }
+
+.skill-tooltip {
+  border-color: #4f46e5;
+  border-radius: 12px;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.16);
+}
+.skill-tooltip-title { color: #312e81; }
+.skill-tooltip-type {
+  background: #eef2ff;
+  border-color: rgba(79, 70, 229, 0.25);
+  color: #4338ca;
+}
+
+.flip-card-front {
+  background: linear-gradient(145deg, #312e81, #4f46e5);
+  border-color: #a5b4fc;
+  color: #ffffff;
+}
+.flip-card-back {
+  background: #eef2ff;
+  border-color: #6366f1;
+  color: #0f172a;
+}
+
+.event-ticker {
+  background: #f8fafc;
+  border-color: rgba(15, 23, 42, 0.08);
+  color: #334155;
+}
