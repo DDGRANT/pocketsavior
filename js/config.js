@@ -1,5 +1,5 @@
 /* =========================================================
-   js/config.js - 8位地产大佬预设、个人技能、48格(含2条支路)中国地产棋盘、事件卡库
+   js/config.js - 8位地产大佬预设、16个个人技能、57格(外环40格+十字中轴支路17格)中国地产棋盘
    ========================================================= */
 window.XJY = window.XJY || {};
 
@@ -225,19 +225,20 @@ window.XJY.GROUP_COLORS = {
   darkblue: "#2563eb",
   cyan: "#14b8a6",
   indigo: "#6366f1",
+  teal: "#0d9488",
+  violet: "#8b5cf6",
   infra: "#64748b",
   finance: "#a855f7"
 };
 
-// 11x11 主环 40 格 (0..39) + 2 条内侧支路 8 格 (40..47) = 48 格
-// 已下调高价地块（red/yellow/green/darkblue）租金，平衡游戏节奏
+// 11x11 外环 40 格 (0..39) + 中间一横一竖十字支路 17 格 (40..56) = 57 格
 window.XJY.BOARD_TILES = [
   { id: 0,  name: "银行放贷",     type: "go",       icon: "🏦", desc: "经过或停留获得银行授信 ¥2,000" },
   { id: 1,  name: "哈尔滨·冰城",  type: "property", group: "brown",     price: 600,  houseCost: 500,  rents: [20, 100, 300, 850, 1450, 2200] },
   { id: 2,  name: "市场风云",     type: "market",   icon: "📈" },
-  { id: 3,  name: "长春·汽城",    type: "property", group: "brown",     price: 600,  houseCost: 500,  rents: [40, 180, 550, 1600, 2800, 3900], fork: true, forkLabel: "南线科创支路" },
+  { id: 3,  name: "长春·汽城",    type: "property", group: "brown",     price: 600,  houseCost: 500,  rents: [40, 180, 550, 1600, 2800, 3900] },
   { id: 4,  name: "土地增值税",   type: "tax",      icon: "🧾", amount: 1800 },
-  { id: 5,  name: "恒大足球基地", type: "infra",    group: "infra",     icon: "⚽", price: 2000 },
+  { id: 5,  name: "恒大足球基地", type: "infra",    group: "infra",     icon: "⚽", price: 2000, fork: true, forkLabel: "中轴竖线北上" },
   { id: 6,  name: "沈阳·盛京府",  type: "property", group: "lightblue", price: 1000, houseCost: 500,  rents: [60, 280, 850, 2400, 3600, 4800] },
   { id: 7,  name: "政策风向",     type: "policy",   icon: "📜" },
   { id: 8,  name: "大连·星海湾",  type: "property", group: "lightblue", price: 1000, houseCost: 500,  rents: [60, 280, 850, 2400, 3600, 4800] },
@@ -248,7 +249,7 @@ window.XJY.BOARD_TILES = [
   { id: 12, name: "恒大财富信托", type: "finance",  group: "finance",   icon: "💳", price: 1500 },
   { id: 13, name: "武汉·光谷",    type: "property", group: "pink",      price: 1400, houseCost: 1000, rents: [100, 450, 1300, 3800, 5200, 6400] },
   { id: 14, name: "长沙·湘江",    type: "property", group: "pink",      price: 1600, houseCost: 1000, rents: [120, 520, 1550, 4200, 5800, 7200] },
-  { id: 15, name: "万达文旅城",   type: "infra",    group: "infra",     icon: "🎡", price: 2000 },
+  { id: 15, name: "万达文旅城",   type: "infra",    group: "infra",     icon: "🎡", price: 2000, fork: true, forkLabel: "中轴横线东进" },
   { id: 16, name: "成都·太古里",  type: "property", group: "orange",    price: 1800, houseCost: 1000, rents: [130, 600, 1700, 4600, 6200, 7800] },
   { id: 17, name: "市场风云",     type: "market",   icon: "📈" },
   { id: 18, name: "重庆·来福士",  type: "property", group: "orange",    price: 1800, houseCost: 1000, rents: [130, 600, 1700, 4600, 6200, 7800] },
@@ -257,9 +258,9 @@ window.XJY.BOARD_TILES = [
   { id: 20, name: "预售监管池",   type: "parking",  icon: "💰", desc: "停留领取监管账户内全部累计资金" },
   { id: 21, name: "厦门·鼓浪屿",  type: "property", group: "red",       price: 2200, houseCost: 1500, rents: [150, 700, 1900, 5200, 6600, 8000] },
   { id: 22, name: "政策风向",     type: "policy",   icon: "📜" },
-  { id: 23, name: "南京·河西",    type: "property", group: "red",       price: 2200, houseCost: 1500, rents: [150, 700, 1900, 5200, 6600, 8000], fork: true, forkLabel: "北线腾飞支路" },
+  { id: 23, name: "南京·河西",    type: "property", group: "red",       price: 2200, houseCost: 1500, rents: [150, 700, 1900, 5200, 6600, 8000] },
   { id: 24, name: "苏州·金鸡湖",  type: "property", group: "red",       price: 2400, houseCost: 1500, rents: [170, 780, 2200, 5600, 7000, 8400] },
-  { id: 25, name: "高铁新城枢纽", type: "infra",    group: "infra",     icon: "🚄", price: 2000 },
+  { id: 25, name: "高铁新城枢纽", type: "infra",    group: "infra",     icon: "🚄", price: 2000, fork: true, forkLabel: "中轴竖线南下" },
   { id: 26, name: "杭州·钱江",    type: "property", group: "yellow",    price: 2600, houseCost: 1500, rents: [180, 850, 2400, 6000, 7400, 8800] },
   { id: 27, name: "天津·海河",    type: "property", group: "yellow",    price: 2600, houseCost: 1500, rents: [180, 850, 2400, 6000, 7400, 8800] },
   { id: 28, name: "商票供应链",   type: "finance",  group: "finance",   icon: "📑", price: 1500 },
@@ -270,67 +271,139 @@ window.XJY.BOARD_TILES = [
   { id: 32, name: "深圳·深圳湾",  type: "property", group: "green",     price: 3000, houseCost: 2000, rents: [210, 980, 2800, 6800, 8200, 9600] },
   { id: 33, name: "市场风云",     type: "market",   icon: "📈" },
   { id: 34, name: "香港·太平山",  type: "property", group: "green",     price: 3200, houseCost: 2000, rents: [230, 1100, 3100, 7200, 8800, 10500] },
-  { id: 35, name: "海南·海花岛",  type: "infra",    group: "infra",     icon: "🏝️", price: 2000 },
+  { id: 35, name: "海南·海花岛",  type: "infra",    group: "infra",     icon: "🏝️", price: 2000, fork: true, forkLabel: "中轴横线西行" },
   { id: 36, name: "政策风向",     type: "policy",   icon: "📜" },
   { id: 37, name: "上海·陆家嘴",  type: "property", group: "darkblue",  price: 3500, houseCost: 2000, rents: [260, 1250, 3500, 7800, 9500, 11500] },
   { id: 38, name: "房产税试点",   type: "tax",      icon: "🏛️", amount: 1000 },
   { id: 39, name: "北京·国贸CBD", type: "property", group: "darkblue",  price: 4000, houseCost: 2000, rents: [320, 1450, 4000, 8800, 10800, 13000] },
 
-  // ===== 支路一（40..43）：南线·粤港澳科创支线（从 3 长春分叉，汇回 7 政策风向）=====
+  // ===== 横向中轴支路（row 6，连接 15 万达文旅城 ↔ 35 海南·海花岛）=====
   { id: 40, name: "东莞·松山湖",  type: "property", group: "cyan",      price: 1100, houseCost: 600,  rents: [70, 320, 900, 2600, 3800, 5000], branch: 1 },
   { id: 41, name: "珠海·横琴",    type: "property", group: "cyan",      price: 1200, houseCost: 600,  rents: [80, 360, 1000, 2800, 4100, 5400], branch: 1 },
   { id: 42, name: "市场风云",     type: "market",   icon: "📈", branch: 1 },
   { id: 43, name: "佛山·顺德",    type: "property", group: "cyan",      price: 1300, houseCost: 600,  rents: [90, 400, 1100, 3000, 4400, 5800], branch: 1 },
 
-  // ===== 支路二（44..47）：北线·新一线腾飞支线（从 23 南京分叉，汇回 27 天津）=====
-  { id: 44, name: "合肥·滨湖",    type: "property", group: "indigo",    price: 1700, houseCost: 1000, rents: [120, 520, 1500, 4200, 5600, 7000], branch: 2 },
-  { id: 45, name: "郑州·郑东",    type: "property", group: "indigo",    price: 1800, houseCost: 1000, rents: [130, 560, 1600, 4400, 5900, 7400], branch: 2 },
-  { id: 46, name: "政策风向",     type: "policy",   icon: "📜", branch: 2 },
-  { id: 47, name: "宁波·东部新城",type: "property", group: "indigo",    price: 1900, houseCost: 1000, rents: [140, 620, 1750, 4700, 6200, 7800], branch: 2 }
+  // ===== 十字交汇中心（row 6, col 6）=====
+  { id: 44, name: "中央金融枢纽", type: "hub",      icon: "🏛️", desc: "横竖支路交汇处，停留领取过境分红 ¥500", branch: 3 },
+
+  { id: 45, name: "合肥·滨湖",    type: "property", group: "indigo",    price: 1700, houseCost: 1000, rents: [120, 520, 1500, 4200, 5600, 7000], branch: 1 },
+  { id: 46, name: "郑州·郑东",    type: "property", group: "indigo",    price: 1800, houseCost: 1000, rents: [130, 560, 1600, 4400, 5900, 7400], branch: 1 },
+  { id: 47, name: "政策风向",     type: "policy",   icon: "📜", branch: 1 },
+  { id: 48, name: "宁波·东部新城",type: "property", group: "indigo",    price: 1900, houseCost: 1000, rents: [140, 620, 1750, 4700, 6200, 7800], branch: 1 },
+
+  // ===== 纵向中轴支路（col 6，连接 5 恒大足球基地 ↔ 25 高铁新城枢纽）=====
+  { id: 49, name: "无锡·太湖",    type: "property", group: "teal",      price: 1300, houseCost: 800,  rents: [90, 400, 1100, 3000, 4300, 5600], branch: 2 },
+  { id: 50, name: "常州·龙城",    type: "property", group: "teal",      price: 1400, houseCost: 800,  rents: [100, 440, 1250, 3400, 4700, 6000], branch: 2 },
+  { id: 51, name: "政策风向",     type: "policy",   icon: "📜", branch: 2 },
+  { id: 52, name: "南昌·红谷滩",  type: "property", group: "teal",      price: 1500, houseCost: 800,  rents: [110, 480, 1350, 3700, 5100, 6500], branch: 2 },
+
+  { id: 53, name: "济南·泉城",    type: "property", group: "violet",    price: 1600, houseCost: 1000, rents: [115, 500, 1450, 4000, 5400, 6800], branch: 2 },
+  { id: 54, name: "市场风云",     type: "market",   icon: "📈", branch: 2 },
+  { id: 55, name: "石家庄·正定",  type: "property", group: "violet",    price: 1700, houseCost: 1000, rents: [120, 520, 1500, 4200, 5600, 7000], branch: 2 },
+  { id: 56, name: "太原·龙城",    type: "property", group: "violet",    price: 1800, houseCost: 1000, rents: [130, 560, 1600, 4400, 5900, 7400], branch: 2 }
 ];
 
-// 分叉路口配置
+// 4 个交通枢纽分叉口配置（奇数继续外环主路，偶数拐入中轴十字支路）
 window.XJY.FORKS = {
-  3:  { mainNext: 4,  branchNext: 40, branchName: "粤港澳科创支线（东莞→珠海→佛山）" },
-  23: { mainNext: 24, branchNext: 44, branchName: "新一线腾飞支线（合肥→郑州→宁波）" }
+  5:  { mainNext: 6,  branchNext: 49, branchDir: "north", branchName: "纵向中轴（无锡→南昌→济南→高铁新城）" },
+  15: { mainNext: 16, branchNext: 40, branchDir: "east",  branchName: "横向中轴（东莞→佛山→合肥→海花岛）" },
+  25: { mainNext: 26, branchNext: 56, branchDir: "south", branchName: "纵向中轴（太原→济南→南昌→恒大足球）" },
+  35: { mainNext: 36, branchNext: 48, branchDir: "west",  branchName: "横向中轴（宁波→合肥→佛山→万达文旅）" }
 };
 
-// 图结构：获取下一格 ID（常规步进）
-window.XJY.getNextTileId = function (tileId, branchChoice) {
-  if (window.XJY.FORKS[tileId]) {
-    return branchChoice === "branch" ? window.XJY.FORKS[tileId].branchNext : window.XJY.FORKS[tileId].mainNext;
+// 图结构：获取下一格 ID（支持十字支路双向直行穿过中心 44）
+window.XJY.getNextTileId = function (tileId, branchChoice, branchDir) {
+  if (window.XJY.FORKS[tileId] && branchChoice === "branch") {
+    return window.XJY.FORKS[tileId].branchNext;
   }
-  if (tileId === 43) return 7;
-  if (tileId === 47) return 27;
+  if (window.XJY.FORKS[tileId] && branchChoice === "main") {
+    return window.XJY.FORKS[tileId].mainNext;
+  }
+
+  // 横向支路：东行 (15 -> 40..43 -> 44 -> 45..48 -> 35)
+  if (branchDir === "east") {
+    if (tileId >= 40 && tileId <= 47) return tileId + 1;
+    if (tileId === 48) return 35;
+  }
+  // 横向支路：西行 (35 -> 48..45 -> 44 -> 43..40 -> 15)
+  if (branchDir === "west") {
+    if (tileId >= 41 && tileId <= 48) return tileId - 1;
+    if (tileId === 40) return 15;
+  }
+  // 纵向支路：北行 (5 -> 49..52 -> 44 -> 53..56 -> 25)
+  if (branchDir === "north") {
+    if (tileId >= 49 && tileId <= 51) return tileId + 1;
+    if (tileId === 52) return 44;
+    if (tileId === 44) return 53;
+    if (tileId >= 53 && tileId <= 55) return tileId + 1;
+    if (tileId === 56) return 25;
+  }
+  // 纵向支路：南行 (25 -> 56..53 -> 44 -> 52..49 -> 5)
+  if (branchDir === "south") {
+    if (tileId >= 54 && tileId <= 56) return tileId - 1;
+    if (tileId === 53) return 44;
+    if (tileId === 44) return 52;
+    if (tileId >= 50 && tileId <= 52) return tileId - 1;
+    if (tileId === 49) return 5;
+  }
+
+  // 外环常规顺时针
   if (tileId === 39) return 0;
-  return tileId + 1;
+  if (tileId < 39) return tileId + 1;
+  // 兜底
+  return 0;
 };
 
 // 图结构：获取上一格 ID（后退步进）
-window.XJY.getPrevTileId = function (tileId) {
-  if (tileId === 40) return 3;
-  if (tileId === 44) return 23;
+window.XJY.getPrevTileId = function (tileId, branchDir) {
   if (tileId === 0) return 39;
-  return tileId - 1;
+  if (tileId < 40) return tileId - 1;
+  if (branchDir === "east") {
+    if (tileId === 40) return 15;
+    if (tileId >= 41 && tileId <= 48) return tileId - 1;
+  }
+  if (branchDir === "west") {
+    if (tileId === 48) return 35;
+    if (tileId >= 40 && tileId <= 47) return tileId + 1;
+  }
+  if (branchDir === "north") {
+    if (tileId === 49) return 5;
+    if (tileId >= 50 && tileId <= 52) return tileId - 1;
+    if (tileId === 44) return 52;
+    if (tileId === 53) return 44;
+    if (tileId >= 54 && tileId <= 56) return tileId - 1;
+  }
+  if (branchDir === "south") {
+    if (tileId === 56) return 25;
+    if (tileId >= 53 && tileId <= 55) return tileId + 1;
+    if (tileId === 44) return 53;
+    if (tileId === 52) return 44;
+    if (tileId >= 49 && tileId <= 51) return tileId + 1;
+  }
+  return 0;
 };
 
 // 计算每个格子的 11x11 CSS Grid 坐标
 window.XJY.getTileGridPos = function (index) {
+  // 外环 0..39
   if (index >= 0 && index <= 10) return { row: 11, col: 11 - index };
   if (index >= 11 && index <= 20) return { row: 11 - (index - 10), col: 1 };
   if (index >= 21 && index <= 30) return { row: 1, col: 1 + (index - 20) };
   if (index >= 31 && index <= 39) return { row: 1 + (index - 30), col: 11 };
-  // 支路一（40..43）：位于 row 10，紧贴底边内侧
-  if (index === 40) return { row: 10, col: 8 };
-  if (index === 41) return { row: 10, col: 7 };
-  if (index === 42) return { row: 10, col: 6 };
-  if (index === 43) return { row: 10, col: 5 };
-  // 支路二（44..47）：位于 row 2，紧贴顶边内侧
-  if (index === 44) return { row: 2, col: 4 };
-  if (index === 45) return { row: 2, col: 5 };
-  if (index === 46) return { row: 2, col: 6 };
-  if (index === 47) return { row: 2, col: 7 };
-  return { row: 1, col: 1 };
+
+  // 横向中轴（row 6, cols 2..10）
+  if (index >= 40 && index <= 48) return { row: 6, col: 2 + (index - 40) };
+
+  // 纵向中轴（col 6, rows 10..7 & 5..2）
+  if (index === 49) return { row: 10, col: 6 };
+  if (index === 50) return { row: 9,  col: 6 };
+  if (index === 51) return { row: 8,  col: 6 };
+  if (index === 52) return { row: 7,  col: 6 };
+  if (index === 53) return { row: 5,  col: 6 };
+  if (index === 54) return { row: 4,  col: 6 };
+  if (index === 55) return { row: 3,  col: 6 };
+  if (index === 56) return { row: 2,  col: 6 };
+  return { row: 6, col: 6 };
 };
 
 // 政策风向事件卡（含可针对其他玩家的互动事件）
