@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>许家印模拟器 · 中国地产大亨风云录</title>
-  <link rel="stylesheet" href="css/style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>👑</text></svg>" />
+  <link rel="stylesheet" href="css/style.css?v=3" />
   <!-- Firebase Compat SDK (用于在线联机，离线单机不影响运行) -->
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
@@ -266,11 +267,28 @@
     </div>
   </div>
 
+
+  <!-- ==================== 可拖动浮窗（拍地 / 拍卖 / 事件决断，不遮挡观察棋盘） ==================== -->
+  <div id="floating-modal" class="floating-modal hidden">
+    <div id="floating-modal-header" class="floating-header" title="按住拖动窗口位置">
+      <div class="floating-title-wrap">
+        <span class="drag-handle">⋮⋮</span>
+        <h3 id="floating-modal-title">决策提示</h3>
+      </div>
+      <div class="floating-header-actions">
+        <button id="floating-modal-minimize" class="modal-mini-btn" title="折叠/展开">—</button>
+        <button id="floating-modal-close" class="modal-close hidden" title="关闭">✕</button>
+      </div>
+    </div>
+    <div id="floating-modal-body" class="floating-body"></div>
+    <div id="floating-modal-footer" class="floating-footer"></div>
+  </div>
+
   <!-- 按依赖顺序加载模块化脚本（支持 file:// 本地打开与 GitHub Pages 静态部署） -->
-  <script src="js/config.js"></script>
-  <script src="js/audio.js"></script>
-  <script src="js/firebase-sync.js"></script>
-  <script src="js/engine.js"></script>
-  <script src="js/ui.js"></script>
+  <script src="js/config.js?v=3"></script>
+  <script src="js/audio.js?v=3"></script>
+  <script src="js/firebase-sync.js?v=3"></script>
+  <script src="js/engine.js?v=3"></script>
+  <script src="js/ui.js?v=3"></script>
 </body>
 </html>
