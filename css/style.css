@@ -1338,3 +1338,77 @@ input[type="color"] {
   font-size: 0.78rem;
   padding: 5px 8px;
 }
+
+/* ==================== V6: 技能悬停气泡 & 联机房间内自定义编辑 ==================== */
+.skill-tooltip {
+  position: fixed;
+  z-index: 9999;
+  max-width: 280px;
+  padding: 10px 12px;
+  background: rgba(14, 18, 28, 0.98);
+  border: 1px solid var(--gold);
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.72), 0 0 14px rgba(212, 175, 55, 0.25);
+  color: var(--text-main);
+  font-size: 0.8rem;
+  line-height: 1.45;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+}
+
+.skill-tooltip-title {
+  color: var(--gold-bright);
+  font-weight: 700;
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.skill-tooltip-type {
+  font-size: 0.7rem;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid var(--border-gold);
+  background: rgba(212, 175, 55, 0.14);
+  color: var(--gold-bright);
+}
+
+.skill-tooltip-desc {
+  color: #e5e7eb;
+}
+
+.skill-box {
+  cursor: help;
+}
+
+.roster-skill-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(212, 175, 55, 0.14);
+  border: 1px solid rgba(212, 175, 55, 0.35);
+  color: var(--gold-bright);
+  font-size: 0.7rem;
+  cursor: help;
+  margin-left: 4px;
+}
+
+.room-seat-actions {
+  display: flex;
+  gap: 6px;
+  justify-content: flex-end;
+  margin-top: 2px;
+}
+
+.room-skill-line {
+  font-size: 0.76rem;
+  color: var(--gold-bright);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: help;
+}

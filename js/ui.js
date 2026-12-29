@@ -34,6 +34,75 @@
   let hoppingPlayerId = null;
   let latestState = null;
 
+  // ==================== 技能悬停气泡提示 ====================
+  function formatSkillTooltipText(sk) {
+    if (!sk) return "";
+    const meta = sk.type === "active" ? `主动 · 冷却 ${sk.cooldown} 回合` : "被动 · 常驻生效";
+    return `${sk.icon} ${sk.name}（${meta}）\n${sk.desc}`;
+  }
+
+  function showSkillTooltip(skId, clientX, clientY) {
+    const tip = $("skill-tooltip");
+    const sk = SKILLS[skId];
+    if (!tip || !sk) return;
+    const meta = sk.type === "active" ? `主动 · CD ${sk.cooldown}` : "被动常驻";
+    tip.innerHTML = `
+      <div class="skill-tooltip-title">
+        <span>${sk.icon} ${escapeHtml(sk.name)}</span>
+        <span class="skill-tooltip-type">${meta}</span>
+      </div>
+      <div class="skill-tooltip-desc">${escapeHtml(sk.desc)}</div>
+    `;
+    tip.classList.remove("hidden");
+    positionSkillTooltip(clientX, clientY);
+  }
+
+  function positionSkillTooltip(clientX, clientY) {
+    const tip = $("skill-tooltip");
+    if (!tip || tip.classList.contains("hidden")) return;
+    const pad = 14;
+    let left = clientX + pad;
+    let top = clientY + pad;
+    const rect = tip.getBoundingClientRect();
+    if (left + rect.width > window.innerWidth - 8) {
+      left = Math.max(8, clientX - rect.width - pad);
+    }
+    if (top + rect.height > window.innerHeight - 8) {
+      top = Math.max(8, clientY - rect.height - pad);
+    }
+    tip.style.left = left + "px";
+    tip.style.top = top + "px";
+  }
+
+  function hideSkillTooltip() {
+    const tip = $("skill-tooltip");
+    if (tip) tip.classList.add("hidden");
+  }
+
+  document.addEventListener("mouseover", (e) => {
+    const target = e.target.closest("[data-skill-tip]");
+    if (!target) return;
+    const skId = target.dataset.skillTip;
+    if (skId && SKILLS[skId]) showSkillTooltip(skId, e.clientX, e.clientY);
+  });
+
+  document.addEventListener("mousemove", (e) => {
+    const tip = $("skill-tooltip");
+    if (!tip || tip.classList.contains("hidden")) return;
+    const target = e.target.closest("[data-skill-tip]");
+    if (!target) {
+      hideSkillTooltip();
+      return;
+    }
+    positionSkillTooltip(e.clientX, e.clientY);
+  });
+
+  document.addEventListener("mouseout", (e) => {
+    if (!e.relatedTarget || !e.relatedTarget.closest?.("[data-skill-tip]")) {
+      hideSkillTooltip();
+    }
+  });
+
   // ==================== 通用模态框工具 ====================
   function openModal({ title, bodyHtml, footerButtons = [], closable = true, kind = "manual" }) {
     activeModalKind = kind;
@@ -297,8 +366,8 @@
           <input type="text" maxlength="12" value="${seat.name}" data-name="${idx}" placeholder="自定义大佬名字" />
           <input type="color" value="${seat.color}" data-color="${idx}" title="代表色" />
         </div>
-        <select class="seat-skill-select" data-skill="${idx}" title="选择个人技能">
-          ${Object.values(SKILLS).map((sk) => `<option value="${sk.id}" ${sk.id === (seat.skillId || "leverage") ? "selected" : ""}>${sk.icon} ${sk.name}（${sk.type === "active" ? "主动" : "被动"}）</option>`).join("")}
+        <select class="seat-skill-select" data-skill="${idx}" data-skill-tip="${seat.skillId || "leverage"}" title="${escapeHtml(formatSkillTooltipText(SKILLS[seat.skillId || "leverage"]))}">
+          ${Object.values(SKILLS).map((sk) => `<option value="${sk.id}" title="${escapeHtml(sk.desc)}" ${sk.id === (seat.skillId || "leverage") ? "selected" : ""}>${sk.icon} ${sk.name}（${sk.type === "active" ? "主动" : "被动"}）</option>`).join("")}
         </select>
         <div class="seat-quote">“${seat.quote || "高歌猛进，拿地称王！"}”</div>
       `;
@@ -310,7 +379,12 @@
       el.oninput = (e) => { localSeats[e.target.dataset.name].name = e.target.value; };
     });
     container.querySelectorAll("[data-skill]").forEach((el) => {
-      el.onchange = (e) => { localSeats[e.target.dataset.skill].skillId = e.target.value; };
+      el.onchange = (e) => {
+        const skId = e.target.value;
+        localSeats[e.target.dataset.skill].skillId = skId;
+        e.target.dataset.skillTip = skId;
+        e.target.title = formatSkillTooltipText(SKILLS[skId]);
+      };
     });
     container.querySelectorAll("[data-avatar]").forEach((el) => {
       el.onchange = (e) => { localSeats[e.target.dataset.avatar].avatar = e.target.value; };
@@ -367,7 +441,13 @@
     $("online-avatar").innerHTML = AVATARS.map((a) => `<option value="${a}">${a}</option>`).join("");
     const skEl = $("online-skill");
     if (skEl) {
-      skEl.innerHTML = Object.values(SKILLS).map((sk) => `<option value="${sk.id}">${sk.icon} ${sk.name}（${sk.type === "active" ? "主动" : "被动"}）</option>`).join("");
+      skEl.innerHTML = Object.values(SKILLS).map((sk) => `<option value="${sk.id}" title="${escapeHtml(sk.desc)}">${sk.icon} ${sk.name}（${sk.type === "active" ? "主动" : "被动"}）</option>`).join("");
+      skEl.dataset.skillTip = skEl.value;
+      skEl.title = formatSkillTooltipText(SKILLS[skEl.value]);
+      skEl.onchange = () => {
+        skEl.dataset.skillTip = skEl.value;
+        skEl.title = formatSkillTooltipText(SKILLS[skEl.value]);
+      };
     }
   }
 
@@ -390,6 +470,7 @@
         nickname: $("online-nickname").value.trim() || "许家印",
         avatar: $("online-avatar").value,
         color: $("online-color").value,
+        skillId: $("online-skill") ? $("online-skill").value : "leverage",
         maxPlayers: $("online-max-players").value,
         startCash: $("online-start-cash").value
       });
@@ -405,7 +486,8 @@
       const code = await Online.joinRoom($("join-room-code").value, {
         nickname: $("online-nickname").value.trim() || "地产大佬",
         avatar: $("online-avatar").value,
-        color: $("online-color").value
+        color: $("online-color").value,
+        skillId: $("online-skill") ? $("online-skill").value : "leverage"
       });
       $("room-code-display").textContent = code;
       updateOnlineLobbyUI();
@@ -468,19 +550,87 @@
       const seats = Object.values(room.seats || {}).sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
       const list = $("room-player-list");
       list.innerHTML = "";
+      const myClientId = Online.getClientId();
       seats.forEach((s) => {
         const div = document.createElement("div");
         div.className = "seat-card";
         div.style.borderTop = `3px solid ${s.color}`;
-        div.innerHTML = `
-          <div class="seat-card-top">
-            <strong>${s.avatar} ${s.name} ${s.id === room.hostId ? "👑(房主)" : ""}</strong>
-            <span class="badge">${s.isAI ? "AI" : "在线"}</span>
-          </div>
-          ${isHost && s.id !== room.hostId ? `<button class="btn btn-sm btn-danger" data-kick="${s.id}">移出房间</button>` : ""}
-        `;
+        const canEdit = (s.clientId && s.clientId === myClientId) || (isHost && s.isAI);
+        const sk = SKILLS[s.skillId || "leverage"] || SKILLS.leverage;
+
+        if (canEdit) {
+          div.innerHTML = `
+            <div class="seat-card-top">
+              <span class="seat-title-tag">${s.id === room.hostId ? "👑 房主" : (s.isAI ? "🤖 AI 席位" : "👤 我的席位")}</span>
+              <span class="badge">${s.isAI ? "AI" : "在线"}</span>
+            </div>
+            <div class="seat-row">
+              <select data-rm-avatar="${s.id}">
+                ${AVATARS.map((a) => `<option value="${a}" ${a === s.avatar ? "selected" : ""}>${a}</option>`).join("")}
+              </select>
+              <input type="text" maxlength="12" value="${escapeHtml(s.name)}" data-rm-name="${s.id}" placeholder="自定义名字" />
+              <input type="color" value="${s.color}" data-rm-color="${s.id}" title="代表色" />
+            </div>
+            <select class="seat-skill-select" data-rm-skill="${s.id}" data-skill-tip="${s.skillId || "leverage"}" title="${escapeHtml(formatSkillTooltipText(sk))}">
+              ${Object.values(SKILLS).map((item) => `<option value="${item.id}" title="${escapeHtml(item.desc)}" ${item.id === (s.skillId || "leverage") ? "selected" : ""}>${item.icon} ${item.name}（${item.type === "active" ? "主动" : "被动"}）</option>`).join("")}
+            </select>
+            <div class="room-seat-actions">
+              <button class="btn btn-sm btn-gold" data-rm-save="${s.id}">💾 保存修改</button>
+              ${isHost && s.id !== room.hostId ? `<button class="btn btn-sm btn-danger" data-kick="${s.id}">移出</button>` : ""}
+            </div>
+          `;
+        } else {
+          div.innerHTML = `
+            <div class="seat-card-top">
+              <strong>${s.avatar} ${escapeHtml(s.name)} ${s.id === room.hostId ? "👑(房主)" : ""}</strong>
+              <span class="badge">${s.isAI ? "AI" : "在线"}</span>
+            </div>
+            <div class="room-skill-line" data-skill-tip="${sk.id}" title="${escapeHtml(formatSkillTooltipText(sk))}">
+              ${sk.icon} ${sk.name}（${sk.type === "active" ? "主动" : "被动"}）
+            </div>
+            ${isHost && s.id !== room.hostId ? `<button class="btn btn-sm btn-danger" data-kick="${s.id}">移出房间</button>` : ""}
+          `;
+        }
         list.appendChild(div);
       });
+
+      list.querySelectorAll("[data-rm-skill]").forEach((el) => {
+        el.onchange = (e) => {
+          const skId = e.target.value;
+          e.target.dataset.skillTip = skId;
+          e.target.title = formatSkillTooltipText(SKILLS[skId]);
+        };
+      });
+
+      list.querySelectorAll("[data-rm-save]").forEach((btn) => {
+        btn.onclick = async () => {
+          const id = btn.dataset.rmSave;
+          const card = btn.closest(".seat-card");
+          const newName = card.querySelector(`[data-rm-name="${id}"]`).value.trim();
+          const newAvatar = card.querySelector(`[data-rm-avatar="${id}"]`).value;
+          const newColor = card.querySelector(`[data-rm-color="${id}"]`).value;
+          const newSkill = card.querySelector(`[data-rm-skill="${id}"]`).value;
+          if (!newName) {
+            alert("名字不能为空！");
+            return;
+          }
+          btn.disabled = true;
+          btn.textContent = "保存中...";
+          try {
+            await Online.updateSeat(id, {
+              name: newName,
+              avatar: newAvatar,
+              color: newColor,
+              skillId: newSkill
+            });
+          } catch (e) {
+            alert(e.message || "保存失败");
+            btn.disabled = false;
+            btn.textContent = "💾 保存修改";
+          }
+        };
+      });
+
       list.querySelectorAll("[data-kick]").forEach((btn) => {
         btn.onclick = () => Online.removeSeat(btn.dataset.kick);
       });
@@ -690,7 +840,7 @@
       return `
         <div class="roster-item ${idx === state.turnIndex ? "active" : ""} ${p.bankrupt ? "bankrupt" : ""}" style="border-left-color:${p.color}">
           <div class="roster-head">
-            <span class="roster-name">${p.avatar} ${escapeHtml(p.name)} ${p.isAI ? "🤖" : ""}</span>
+            <span class="roster-name">${p.avatar} ${escapeHtml(p.name)} ${p.isAI ? "🤖" : ""}${SKILLS[p.skillId] ? `<span class="roster-skill-tag" data-skill-tip="${p.skillId}" title="${escapeHtml(formatSkillTooltipText(SKILLS[p.skillId]))}">${SKILLS[p.skillId].icon}</span>` : ""}</span>
             <span class="roster-cash">${p.bankrupt ? "已破产" : "¥" + p.cash.toLocaleString()}</span>
           </div>
           <div class="roster-meta">
@@ -769,6 +919,8 @@
     if (skillBox && cur && SKILLS[cur.skillId]) {
       const sk = SKILLS[cur.skillId];
       skillBox.classList.remove("hidden");
+      skillBox.dataset.skillTip = sk.id;
+      skillBox.title = formatSkillTooltipText(sk);
       $("active-skill-name").textContent = `${sk.icon} ${sk.name}`;
       $("active-skill-desc").textContent = sk.desc;
       const cdEl = $("active-skill-cd");
