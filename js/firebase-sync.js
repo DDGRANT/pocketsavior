@@ -6,14 +6,14 @@
 window.XJY = window.XJY || {};
 
 // 如需永久内置联机服务器，将 Firebase 控制台获取的配置填在这里：
-const DEFAULT_FIREBASE_CONFIG = {
-  apiKey: "",
-  authDomain: "",
-  databaseURL: "",
-  projectId: "",
-  storageBucket: "",
-  messagingSenderId: "",
-  appId: ""
+const firebaseConfig = {
+  apiKey: "AIzaSyCetRQ-jkxNFlFQGvopdtu6h_wxSSaFP8w",
+  authDomain: "pocketsavior-5bb85.firebaseapp.com",
+  databaseURL: "https://pocketsavior-5bb85-default-rtdb.asia-southeast1.firebasedatabase.app",
+  projectId: "pocketsavior-5bb85",
+  storageBucket: "pocketsavior-5bb85.firebasestorage.app",
+  messagingSenderId: "890408692640",
+  appId: "1:890408692640:web:bffd64cc49ef01a3ae12c5"
 };
 
 window.XJY.Online = (function () {
