@@ -6,7 +6,7 @@
 window.XJY = window.XJY || {};
 
 // 如需永久内置联机服务器，将 Firebase 控制台获取的配置填在这里：
-const firebaseConfig = {
+const DEFAULT_FIREBASE_CONFIG = {
   apiKey: "AIzaSyCetRQ-jkxNFlFQGvopdtu6h_wxSSaFP8w",
   authDomain: "pocketsavior-5bb85.firebaseapp.com",
   databaseURL: "https://pocketsavior-5bb85-default-rtdb.asia-southeast1.firebasedatabase.app",
