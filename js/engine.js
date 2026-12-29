@@ -93,6 +93,8 @@ window.XJY.Engine = (function () {
       pendingDebt: null, // { playerId, amount, creditorId, reason }
       auction: null, // { tileId, currentBid, highestBidderId, turnOrder, bidderIndex, passedIds }
       winnerId: null,
+      lastMove: null,
+      lastEvent: null,
       lastTicker: "开盘大吉！请首位地产大佬掷骰子拿地。",
       logs: []
     };
@@ -390,7 +392,14 @@ window.XJY.Engine = (function () {
     }
 
     p.pos = newPos;
-    Audio.step();
+    state.lastMove = {
+      id: Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      playerId: p.id,
+      fromPos: oldPos,
+      toPos: newPos,
+      steps: steps,
+      ts: Date.now()
+    };
     state.hasRolled = !allowExtraRoll;
     state.phase = allowExtraRoll ? "ready" : "rolled";
 
@@ -468,6 +477,14 @@ window.XJY.Engine = (function () {
     const label = type === "policy" ? "📜 政策风向" : "📈 市场风云";
     Audio.card();
     addLog(`${label}：${p.name} 抽到 —— 「${card.text}」`);
+    state.lastEvent = {
+      id: Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      title: `${label} · ${p.name}`,
+      text: card.text,
+      playerId: p.id,
+      type: type,
+      ts: Date.now()
+    };
 
     switch (card.action) {
       case "cash":
@@ -491,8 +508,17 @@ window.XJY.Engine = (function () {
         break;
       }
       case "back": {
+        const fromPos = p.pos;
         const newPos = (p.pos - card.steps + 40) % 40;
         p.pos = newPos;
+        state.lastMove = {
+          id: Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          playerId: p.id,
+          fromPos,
+          toPos: newPos,
+          steps: -card.steps,
+          ts: Date.now()
+        };
         resolveLanding(p, BOARD_TILES[newPos], state.dice[0] + state.dice[1]);
         break;
       }

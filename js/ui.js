@@ -22,7 +22,15 @@
     id: "local_" + i
   }));
   let currentOnlineRoom = null;
-  let activeModalKind = null; // null | buy | auction | winner | manual
+  let activeModalKind = null; // null | winner | manual
+  let activeFloatKind = null; // null | buy | auction | event | deed
+  let lastAnimatedMoveId = null;
+  let lastShownEventId = null;
+  let isAnimatingMove = false;
+  let hopTimer = null;
+  let hopVisualPos = {}; // playerId -> temporary visual tile index during hop
+  let hoppingPlayerId = null;
+  let latestState = null;
 
   // ==================== 通用模态框工具 ====================
   function openModal({ title, bodyHtml, footerButtons = [], closable = true, kind = "manual" }) {
@@ -49,6 +57,109 @@
   }
 
   $("modal-close").onclick = closeModal;
+
+  // ==================== 可拖动浮窗（不遮挡观察棋盘） ====================
+  function openFloatingModal({ title, bodyHtml, footerButtons = [], closable = true, kind = "deed" }) {
+    const win = $("floating-modal");
+    activeFloatKind = kind;
+    $("floating-modal-title").textContent = title;
+    $("floating-modal-body").innerHTML = bodyHtml;
+    const footer = $("floating-modal-footer");
+    footer.innerHTML = "";
+    footerButtons.forEach((btnCfg) => {
+      const b = document.createElement("button");
+      b.className = "btn btn-sm " + (btnCfg.cls || "btn-ghost");
+      b.textContent = btnCfg.text;
+      if (btnCfg.disabled) b.disabled = true;
+      b.onclick = btnCfg.onClick;
+      footer.appendChild(b);
+    });
+    $("floating-modal-close").classList.toggle("hidden", !closable);
+    win.classList.remove("hidden", "minimized");
+    $("floating-modal-minimize").textContent = "—";
+    clampFloatingModal();
+  }
+
+  function closeFloatingModal() {
+    activeFloatKind = null;
+    $("floating-modal").classList.add("hidden");
+  }
+
+  $("floating-modal-close").onclick = closeFloatingModal;
+  $("floating-modal-minimize").onclick = () => {
+    const win = $("floating-modal");
+    const minimized = win.classList.toggle("minimized");
+    $("floating-modal-minimize").textContent = minimized ? "▢" : "—";
+  };
+
+  function clampFloatingModal() {
+    const win = $("floating-modal");
+    if (win.classList.contains("hidden")) return;
+    const rect = win.getBoundingClientRect();
+    if (win.style.left || win.style.top) {
+      const maxLeft = Math.max(8, window.innerWidth - rect.width - 8);
+      const maxTop = Math.max(8, window.innerHeight - 60);
+      const curLeft = parseFloat(win.style.left) || rect.left;
+      const curTop = parseFloat(win.style.top) || rect.top;
+      win.style.left = Math.min(Math.max(8, curLeft), maxLeft) + "px";
+      win.style.top = Math.min(Math.max(8, curTop), maxTop) + "px";
+      win.style.right = "auto";
+    }
+  }
+
+  // 鼠标 / 触控拖拽逻辑
+  (function initFloatingDrag() {
+    const win = $("floating-modal");
+    const handle = $("floating-modal-header");
+    let dragging = false;
+    let startX = 0, startY = 0, origLeft = 0, origTop = 0;
+
+    function onStart(clientX, clientY, target) {
+      if (target.closest("button")) return;
+      dragging = true;
+      const rect = win.getBoundingClientRect();
+      startX = clientX;
+      startY = clientY;
+      origLeft = rect.left;
+      origTop = rect.top;
+      win.style.right = "auto";
+      win.style.left = origLeft + "px";
+      win.style.top = origTop + "px";
+    }
+
+    function onMove(clientX, clientY) {
+      if (!dragging) return;
+      const dx = clientX - startX;
+      const dy = clientY - startY;
+      const maxLeft = Math.max(8, window.innerWidth - win.offsetWidth - 8);
+      const maxTop = Math.max(8, window.innerHeight - 52);
+      const nextLeft = Math.min(Math.max(8, origLeft + dx), maxLeft);
+      const nextTop = Math.min(Math.max(8, origTop + dy), maxTop);
+      win.style.left = nextLeft + "px";
+      win.style.top = nextTop + "px";
+    }
+
+    function onEnd() {
+      dragging = false;
+    }
+
+    handle.addEventListener("mousedown", (e) => onStart(e.clientX, e.clientY, e.target));
+    window.addEventListener("mousemove", (e) => onMove(e.clientX, e.clientY));
+    window.addEventListener("mouseup", onEnd);
+
+    handle.addEventListener("touchstart", (e) => {
+      if (e.touches.length === 1) {
+        onStart(e.touches[0].clientX, e.touches[0].clientY, e.target);
+      }
+    }, { passive: true });
+    window.addEventListener("touchmove", (e) => {
+      if (dragging && e.touches.length === 1) {
+        onMove(e.touches[0].clientX, e.touches[0].clientY);
+      }
+    }, { passive: true });
+    window.addEventListener("touchend", onEnd);
+    window.addEventListener("resize", clampFloatingModal);
+  })();
 
   // ==================== 顶部栏按钮 ====================
   $("btn-sound").onclick = () => {
@@ -454,19 +565,103 @@
     $("btn-back-lobby").classList.remove("hidden");
     $("chat-card").classList.toggle("hidden", !isOnline);
     $("online-turn-badge").classList.toggle("hidden", !isOnline);
+    clearInterval(hopTimer);
+    hopTimer = null;
+    isAnimatingMove = false;
+    hopVisualPos = {};
+    hoppingPlayerId = null;
+    lastAnimatedMoveId = null;
+    lastShownEventId = null;
+    closeFloatingModal();
     buildBoardDOM();
   }
 
   // ==================== 渲染游戏主状态 ====================
+  function startHopAnimation(move, state) {
+    if (!move || move.id === lastAnimatedMoveId) return;
+    lastAnimatedMoveId = move.id;
+
+    const totalSteps = Math.abs(move.steps || 0);
+    if (totalSteps === 0) return;
+
+    const dir = move.steps >= 0 ? 1 : -1;
+    let currentStep = 0;
+    let visualPos = move.fromPos;
+
+    clearInterval(hopTimer);
+    isAnimatingMove = true;
+    hoppingPlayerId = move.playerId;
+    hopVisualPos[move.playerId] = visualPos;
+    renderTokensOnly(state);
+
+    const stepDelay = totalSteps > 16 ? 110 : 175;
+    hopTimer = setInterval(() => {
+      currentStep += 1;
+      visualPos = (visualPos + dir + 40) % 40;
+      hopVisualPos[move.playerId] = visualPos;
+      Audio.step();
+      renderTokensOnly(state, visualPos);
+
+      if (currentStep >= totalSteps) {
+        clearInterval(hopTimer);
+        hopTimer = null;
+        setTimeout(() => {
+          delete hopVisualPos[move.playerId];
+          hoppingPlayerId = null;
+          isAnimatingMove = false;
+          document.querySelectorAll(".tile.hop-highlight").forEach((el) => el.classList.remove("hop-highlight"));
+          if (latestState) {
+            renderTokensOnly(latestState);
+            syncContextualModal(latestState);
+          }
+        }, 160);
+      }
+    }, stepDelay);
+  }
+
+  function renderTokensOnly(state, highlightTileId = null) {
+    const cur = Engine.getCurrentPlayer();
+    BOARD_TILES.forEach((tile) => {
+      const tileEl = document.querySelector(`.tile[data-tile-id="${tile.id}"]`);
+      if (!tileEl) return;
+      if (highlightTileId !== null) {
+        tileEl.classList.toggle("hop-highlight", tile.id === highlightTileId);
+      } else {
+        tileEl.classList.remove("hop-highlight");
+      }
+      const tokenLayer = tileEl.querySelector(`[data-tokens="${tile.id}"]`);
+      if (tokenLayer) {
+        const here = state.players.filter((p) => {
+          if (p.bankrupt) return false;
+          const pos = hopVisualPos[p.id] !== undefined ? hopVisualPos[p.id] : p.pos;
+          return pos === tile.id;
+        });
+        tokenLayer.innerHTML = here.map((p) => `
+          <div class="token ${cur && p.id === cur.id ? "current-turn" : ""} ${hoppingPlayerId === p.id ? "hopping" : ""}" style="background:${p.color}" title="${p.name}">
+            ${p.avatar}
+          </div>
+        `).join("");
+      }
+    });
+  }
+
   function renderGame(state) {
     if (!state) return;
+    latestState = state;
     const cur = Engine.getCurrentPlayer();
     const canAct = Engine.canControlPlayer(cur);
 
+    // 如果有新的移动记录，启动一格一格跳跃动画
+    if (state.lastMove && state.lastMove.id !== lastAnimatedMoveId) {
+      startHopAnimation(state.lastMove, state);
+    }
+
     $("turn-counter").textContent = `第 ${state.turnCount} 回合`;
     $("free-parking-pool").textContent = `¥${(state.freeParkingPool || 0).toLocaleString()}`;
-    $("die-1").textContent = DICE_FACES[state.dice[0]] || "⚀";
-    $("die-2").textContent = DICE_FACES[state.dice[1]] || "⚅";
+    if (!$("die-1").classList.contains("rolling")) {
+      $("die-1").textContent = DICE_FACES[state.dice[0]] || "⚀";
+      $("die-2").textContent = DICE_FACES[state.dice[1]] || "⚅";
+    }
     $("last-event-ticker").textContent = state.lastTicker || "";
 
     if (cur) {
@@ -511,16 +706,10 @@
         }
       }
 
-      const tokenLayer = tileEl.querySelector(`[data-tokens="${tile.id}"]`);
-      if (tokenLayer) {
-        const here = state.players.filter((p) => !p.bankrupt && p.pos === tile.id);
-        tokenLayer.innerHTML = here.map((p) => `
-          <div class="token ${cur && p.id === cur.id ? "current-turn" : ""}" style="background:${p.color}" title="${p.name}">
-            ${p.avatar}
-          </div>
-        `).join("");
-      }
+      // tokens由 renderTokensOnly 统一渲染
     });
+
+    renderTokensOnly(state);
 
     // 控制按钮状态
     const showRoll = state.phase === "ready" && canAct;
@@ -562,7 +751,11 @@
   }
 
   function syncContextualModal(state) {
+    // 跳跃动画进行中时，先等待棋子跳到目标格再弹出决策浮窗
+    if (isAnimatingMove) return;
+
     if (state.phase === "finished" && state.winnerId) {
+      closeFloatingModal();
       const winner = Engine.getPlayer(state.winnerId);
       const ranking = [...state.players].sort((a, b) => Engine.getNetWorth(b.id) - Engine.getNetWorth(a.id));
       openModal({
@@ -594,32 +787,32 @@
       if (Engine.canControlPlayer(cur)) {
         const tile = BOARD_TILES[state.pendingPurchaseTileId];
         const canAfford = cur.cash >= tile.price;
-        openModal({
+        openFloatingModal({
           title: `🏗️ 土拍决策：${tile.name}`,
           kind: "buy",
           closable: false,
           bodyHtml: buildDeedHtml(tile) + `
-            <p class="muted" style="margin-top:8px;">
-              你当前现金：<strong class="gold-text">¥${cur.cash.toLocaleString()}</strong>。
-              若放弃拿地，该地块将立即进入<strong>全场司法公开拍卖</strong>！
+            <p class="muted">
+              当前现金：<strong class="gold-text">¥${cur.cash.toLocaleString()}</strong> · 可拖动本窗口观察局势。<br/>
+              放弃拿地将立即触发<strong>全场司法公开拍卖</strong>。
             </p>
           `,
           footerButtons: [
             {
-              text: "🔨 放弃（触发司法拍卖）",
+              text: "🔨 放弃（司法拍卖）",
               cls: "btn-danger",
-              onClick: () => { closeModal(); Engine.declinePendingProperty(); }
+              onClick: () => { closeFloatingModal(); Engine.declinePendingProperty(); }
             },
             {
-              text: `💰 拿地开发（¥${tile.price.toLocaleString()}）`,
+              text: `💰 拿地（¥${tile.price.toLocaleString()}）`,
               cls: "btn-gold",
               disabled: !canAfford,
-              onClick: () => { closeModal(); Engine.buyPendingProperty(); }
+              onClick: () => { closeFloatingModal(); Engine.buyPendingProperty(); }
             }
           ]
         });
+        return;
       }
-      return;
     }
 
     if (state.phase === "auction" && state.auction) {
@@ -630,31 +823,47 @@
       const canBid = Engine.canControlPlayer(bidder);
       const minBid = auc.highestBidderId ? auc.currentBid + 100 : auc.currentBid;
 
-      openModal({
-        title: `🔨 司法公开拍卖：${tile.name}`,
+      openFloatingModal({
+        title: `🔨 司法拍卖：${tile.name}`,
         kind: "auction",
         closable: false,
         bodyHtml: `
           <div class="subcard">
             <div>挂牌评估价：<strong>¥${tile.price.toLocaleString()}</strong></div>
-            <div>当前最高价：<strong class="gold-text" style="font-size:1.2rem;">¥${auc.currentBid.toLocaleString()}</strong>（${highest ? highest.avatar + " " + highest.name : "暂无出价"}）</div>
-            <div>当前轮到报价：<strong style="color:${bidder.color}">${bidder.avatar} ${bidder.name}</strong>（现金 ¥${bidder.cash.toLocaleString()}）</div>
+            <div>当前最高价：<strong class="gold-text" style="font-size:1.15rem;">¥${auc.currentBid.toLocaleString()}</strong>（${highest ? highest.avatar + " " + highest.name : "暂无出价"}）</div>
+            <div>轮到报价：<strong style="color:${bidder.color}">${bidder.avatar} ${bidder.name}</strong>（现金 ¥${bidder.cash.toLocaleString()}）</div>
           </div>
-          ${!canBid ? `<p class="muted">等待 ${bidder.name} 做出竞拍决策...</p>` : ""}
+          ${!canBid ? `<p class="muted">等待 ${bidder.name} 做出竞拍决策...</p>` : `<p class="muted">可拖动本窗口查看其他大佬地块与现金。</p>`}
         `,
         footerButtons: canBid ? [
-          { text: "放弃竞拍", cls: "btn-danger", onClick: () => Engine.passAuction() },
-          { text: `+¥100`, cls: "btn-ghost", disabled: bidder.cash < minBid, onClick: () => Engine.placeAuctionBid(100) },
-          { text: `+¥500`, cls: "btn-gold", disabled: bidder.cash < (auc.highestBidderId ? auc.currentBid + 500 : auc.currentBid + 400), onClick: () => Engine.placeAuctionBid(500) },
-          { text: `+¥1000`, cls: "btn-primary", disabled: bidder.cash < (auc.highestBidderId ? auc.currentBid + 1000 : auc.currentBid + 900), onClick: () => Engine.placeAuctionBid(1000) }
+          { text: "放弃", cls: "btn-danger", onClick: () => Engine.passAuction() },
+          { text: "+¥100", cls: "btn-ghost", disabled: bidder.cash < minBid, onClick: () => Engine.placeAuctionBid(100) },
+          { text: "+¥500", cls: "btn-gold", disabled: bidder.cash < (auc.highestBidderId ? auc.currentBid + 500 : auc.currentBid + 400), onClick: () => Engine.placeAuctionBid(500) },
+          { text: "+¥1000", cls: "btn-primary", disabled: bidder.cash < (auc.highestBidderId ? auc.currentBid + 1000 : auc.currentBid + 900), onClick: () => Engine.placeAuctionBid(1000) }
         ] : []
       });
       return;
     }
 
-    // 如果之前是自动弹窗，但阶段已切走，则关闭
-    if (activeModalKind === "buy" || activeModalKind === "auction") {
-      closeModal();
+    // 政策风向 / 市场风云 事件卡片（可拖动浮窗）
+    if (state.lastEvent && state.lastEvent.id !== lastShownEventId) {
+      lastShownEventId = state.lastEvent.id;
+      openFloatingModal({
+        title: state.lastEvent.title,
+        kind: "event",
+        closable: true,
+        bodyHtml: `
+          <div class="event-card-box">${escapeHtml(state.lastEvent.text)}</div>
+          <p class="muted">可拖动本窗口查看棋盘变化。</p>
+        `,
+        footerButtons: [{ text: "知道了", cls: "btn-gold", onClick: closeFloatingModal }]
+      });
+      return;
+    }
+
+    // 如果之前是购买或拍卖浮窗，但阶段已切走，则关闭
+    if (activeFloatKind === "buy" || activeFloatKind === "auction") {
+      closeFloatingModal();
     }
   }
 
@@ -714,10 +923,14 @@
   function showTileDeedModal(tileId) {
     const tile = BOARD_TILES[tileId];
     if (!tile) return;
-    openModal({
+    // 正在进行拍地或拍卖决策时，不覆盖关键决策弹窗
+    if (activeFloatKind === "buy" || activeFloatKind === "auction") return;
+    openFloatingModal({
       title: `📄 地块档案 · ${tile.name}`,
+      kind: "deed",
+      closable: true,
       bodyHtml: buildDeedHtml(tile),
-      footerButtons: [{ text: "关闭", cls: "btn-gold", onClick: closeModal }]
+      footerButtons: [{ text: "关闭", cls: "btn-gold", onClick: closeFloatingModal }]
     });
   }
 
@@ -871,13 +1084,33 @@
 
   // ==================== 游戏控制按钮绑定 ====================
   $("btn-roll-dice").onclick = () => {
-    $("die-1").classList.add("rolling");
-    $("die-2").classList.add("rolling");
-    setTimeout(() => {
-      $("die-1").classList.remove("rolling");
-      $("die-2").classList.remove("rolling");
-      Engine.rollDice();
-    }, 260);
+    const d1El = $("die-1");
+    const d2El = $("die-2");
+    if (d1El.classList.contains("rolling") || isAnimatingMove) return;
+
+    $("btn-roll-dice").disabled = true;
+    d1El.classList.remove("landed");
+    d2El.classList.remove("landed");
+    d1El.classList.add("rolling");
+    d2El.classList.add("rolling");
+    Audio.dice();
+
+    let ticks = 0;
+    const maxTicks = 10;
+    const spinTimer = setInterval(() => {
+      d1El.textContent = DICE_FACES[Math.floor(Math.random() * 6) + 1];
+      d2El.textContent = DICE_FACES[Math.floor(Math.random() * 6) + 1];
+      ticks += 1;
+      if (ticks >= maxTicks) {
+        clearInterval(spinTimer);
+        d1El.classList.remove("rolling");
+        d2El.classList.remove("rolling");
+        $("btn-roll-dice").disabled = false;
+        Engine.rollDice();
+        d1El.classList.add("landed");
+        d2El.classList.add("landed");
+      }
+    }, 65);
   };
 
   $("btn-end-turn").onclick = () => Engine.endTurn();
